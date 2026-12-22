@@ -1,0 +1,19 @@
+{
+	"name": "Light Punch",
+	"input": "light",
+	"stance": "stand",
+	"startup": 4,
+	"active": 3,
+	"recovery": 7,
+	"damage": 40,
+	"hitstun": 14,
+	"blockstun": 9,
+	"hitstop": 6,
+	"push_hit": 3.2,
+	"push_block": 3.6,
+	"level": "high",
+	"cancel_into": ["heavy_punch", "kick", "uppercut", "sweep", "lunge_punch"],
+	"hitbox": [12, 72, 44, 12],
+	"limb_hurtbox": [14, 70, 32, 14],
+	"limb": [8, 76, 50, 78]
+}

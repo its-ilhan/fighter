@@ -1,0 +1,22 @@
+{
+	"name": "Lunge Punch",
+	"input": "down, down-forward, forward + light or heavy",
+	"stance": "stand",
+	"startup": 12,
+	"active": 6,
+	"recovery": 18,
+	"damage": 100,
+	"chip": 15,
+	"hitstun": 0,
+	"blockstun": 16,
+	"hitstop": 11,
+	"push_hit": 0,
+	"push_block": 5.0,
+	"level": "mid",
+	"cancel_into": [],
+	"launch": [4.2, 6.4],
+	"slide": [6, 18, 6.5],
+	"hitbox": [12, 52, 48, 26],
+	"limb_hurtbox": [14, 54, 36, 20],
+	"limb": [6, 70, 56, 66]
+}

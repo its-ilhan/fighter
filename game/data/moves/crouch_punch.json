@@ -1,0 +1,19 @@
+{
+	"name": "Crouch Punch",
+	"input": "down + light",
+	"stance": "crouch",
+	"startup": 5,
+	"active": 3,
+	"recovery": 8,
+	"damage": 35,
+	"hitstun": 14,
+	"blockstun": 9,
+	"hitstop": 6,
+	"push_hit": 3.0,
+	"push_block": 3.4,
+	"level": "mid",
+	"cancel_into": ["uppercut", "sweep", "lunge_punch"],
+	"hitbox": [12, 36, 46, 12],
+	"limb_hurtbox": [14, 34, 34, 14],
+	"limb": [8, 44, 52, 42]
+}

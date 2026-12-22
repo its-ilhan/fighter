@@ -1,0 +1,19 @@
+{
+	"name": "Jump Kick",
+	"input": "any attack in the air",
+	"stance": "air",
+	"startup": 5,
+	"active": 14,
+	"recovery": 10,
+	"damage": 70,
+	"hitstun": 20,
+	"blockstun": 14,
+	"hitstop": 8,
+	"push_hit": 3.6,
+	"push_block": 3.8,
+	"level": "overhead",
+	"cancel_into": [],
+	"hitbox": [4, 4, 46, 26],
+	"limb_hurtbox": [6, 8, 34, 20],
+	"limb": [2, 40, 44, 14]
+}

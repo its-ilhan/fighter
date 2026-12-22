@@ -1,0 +1,19 @@
+{
+	"name": "Kick",
+	"input": "kick",
+	"stance": "stand",
+	"startup": 7,
+	"active": 4,
+	"recovery": 14,
+	"damage": 70,
+	"hitstun": 19,
+	"blockstun": 13,
+	"hitstop": 8,
+	"push_hit": 5.0,
+	"push_block": 5.0,
+	"level": "mid",
+	"cancel_into": [],
+	"hitbox": [12, 40, 64, 18],
+	"limb_hurtbox": [14, 38, 54, 20],
+	"limb": [2, 46, 70, 50]
+}

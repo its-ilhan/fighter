@@ -1,0 +1,23 @@
+# Secrets: never upload keys
+.env
+.env.*
+!.env.example
+
+# People's photos stay on this computer
+photos/
+pipeline/output/
+
+# Godot cache and finished builds
+.godot/
+builds/
+
+# Python and Node
+__pycache__/
+.venv/
+venv/
+node_modules/
+
+# Editor and system files
+.vscode/
+Thumbs.db
+desktop.ini
