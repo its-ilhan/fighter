@@ -1,0 +1,20 @@
+{
+	"name": "Charge",
+	"input": "down, down-forward, forward + heavy",
+	"stance": "stand",
+	"startup": 12,
+	"active": 8,
+	"recovery": 18,
+	"damage": 100,
+	"chip": 15,
+	"hitstun": 0,
+	"blockstun": 16,
+	"hitstop": 11,
+	"push_hit": 0,
+	"push_block": 5.0,
+	"level": "mid",
+	"cancel_into": [],
+	"launch": [4.4, 6.4],
+	"slide": [7, 20, 6.5],
+	"frames": {"startup": ["charge_0"], "active": ["charge_1", "charge_2"], "recovery": ["charge_2", "charge_0"]}
+}

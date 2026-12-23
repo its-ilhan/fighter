@@ -1,1 +1,3 @@
-Helper tools, such as the hitbox editor. Built in Step 2.
+- `mannequin/`: draws the mannequin from its joints (`poses.json`).
+- `make_sounds.py`: makes the simple placeholder sounds.
+- The hitbox editor is in `game/tools`, because it runs inside Godot.

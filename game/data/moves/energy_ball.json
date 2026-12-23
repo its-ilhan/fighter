@@ -1,0 +1,19 @@
+{
+	"name": "Energy Ball",
+	"input": "down, down-forward, forward + light",
+	"stance": "stand",
+	"startup": 13,
+	"active": 2,
+	"recovery": 24,
+	"damage": 70,
+	"chip": 12,
+	"hitstun": 22,
+	"blockstun": 17,
+	"hitstop": 7,
+	"push_hit": 5.2,
+	"push_block": 4.6,
+	"level": "mid",
+	"cancel_into": [],
+	"ball": {"speed": 4.6, "box": [-11, -10, 22, 20], "start": [50, 66]},
+	"frames": {"startup": ["ball_0"], "active": ["ball_1"], "recovery": ["ball_1", "light_0"]}
+}

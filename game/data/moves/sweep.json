@@ -6,6 +6,7 @@
 	"active": 3,
 	"recovery": 20,
 	"damage": 70,
+	"chip": 0,
 	"hitstun": 0,
 	"blockstun": 12,
 	"hitstop": 8,
@@ -14,7 +15,5 @@
 	"level": "low",
 	"cancel_into": [],
 	"launch": [1.6, 4.6],
-	"hitbox": [12, 2, 66, 14],
-	"limb_hurtbox": [14, 0, 58, 16],
-	"limb": [0, 16, 72, 8]
+	"frames": {"startup": ["sweep_0"], "active": ["sweep_1"], "recovery": ["sweep_1", "sweep_0"]}
 }

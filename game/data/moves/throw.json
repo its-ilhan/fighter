@@ -1,0 +1,20 @@
+{
+	"name": "Throw",
+	"input": "light + heavy together",
+	"stance": "stand",
+	"startup": 5,
+	"active": 2,
+	"recovery": 22,
+	"damage": 120,
+	"chip": 0,
+	"hitstun": 0,
+	"blockstun": 0,
+	"hitstop": 0,
+	"push_hit": 0,
+	"push_block": 0,
+	"level": "throw",
+	"cancel_into": [],
+	"launch": [4.6, 6.6],
+	"reach": 48,
+	"frames": {"startup": ["throw_0"], "active": ["throw_0"], "recovery": ["throw_0", "light_0"]}
+}

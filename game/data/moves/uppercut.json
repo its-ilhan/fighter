@@ -3,9 +3,10 @@
 	"input": "down + heavy",
 	"stance": "crouch",
 	"startup": 6,
-	"active": 5,
+	"active": 6,
 	"recovery": 26,
 	"damage": 110,
+	"chip": 0,
 	"hitstun": 0,
 	"blockstun": 14,
 	"hitstop": 12,
@@ -14,7 +15,5 @@
 	"level": "mid",
 	"cancel_into": [],
 	"launch": [2.2, 11.0],
-	"hitbox": [6, 48, 36, 68],
-	"limb_hurtbox": [8, 48, 26, 44],
-	"limb": [8, 48, 30, 108]
+	"frames": {"startup": ["uppercut_0"], "active": ["uppercut_1", "uppercut_2", "uppercut_2"], "recovery": ["uppercut_2", "uppercut_1", "squat"]}
 }

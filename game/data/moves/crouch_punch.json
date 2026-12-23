@@ -6,14 +6,13 @@
 	"active": 3,
 	"recovery": 8,
 	"damage": 35,
+	"chip": 0,
 	"hitstun": 14,
 	"blockstun": 9,
 	"hitstop": 6,
-	"push_hit": 3.0,
+	"push_hit": 2.8,
 	"push_block": 3.4,
 	"level": "mid",
-	"cancel_into": ["uppercut", "sweep", "lunge_punch"],
-	"hitbox": [12, 36, 46, 12],
-	"limb_hurtbox": [14, 34, 34, 14],
-	"limb": [8, 44, 52, 42]
+	"cancel_into": ["uppercut", "sweep", "charge", "ground_slam", "energy_ball"],
+	"frames": {"startup": ["crouch_punch_0"], "active": ["crouch_punch_1"], "recovery": ["crouch_punch_0"]}
 }

@@ -1,0 +1,19 @@
+{
+	"name": "Ground Slam",
+	"input": "down, down-back, back + light or heavy",
+	"stance": "stand",
+	"startup": 20,
+	"active": 6,
+	"recovery": 22,
+	"damage": 110,
+	"chip": 12,
+	"hitstun": 0,
+	"blockstun": 16,
+	"hitstop": 12,
+	"push_hit": 0,
+	"push_block": 5.4,
+	"level": "low",
+	"cancel_into": [],
+	"launch": [2.0, 9.0],
+	"frames": {"startup": ["slam_0", "slam_1"], "active": ["slam_2"], "recovery": ["slam_2", "slam_3"]}
+}

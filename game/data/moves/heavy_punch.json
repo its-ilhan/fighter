@@ -6,14 +6,13 @@
 	"active": 4,
 	"recovery": 16,
 	"damage": 90,
+	"chip": 0,
 	"hitstun": 20,
 	"blockstun": 14,
 	"hitstop": 10,
-	"push_hit": 4.6,
+	"push_hit": 4.4,
 	"push_block": 4.8,
 	"level": "mid",
-	"cancel_into": ["lunge_punch"],
-	"hitbox": [12, 56, 54, 20],
-	"limb_hurtbox": [14, 56, 42, 20],
-	"limb": [8, 74, 60, 66]
+	"cancel_into": ["charge", "ground_slam", "energy_ball"],
+	"frames": {"startup": ["heavy_0"], "active": ["heavy_1"], "recovery": ["heavy_2", "heavy_0"]}
 }

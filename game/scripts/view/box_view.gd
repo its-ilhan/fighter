@@ -24,6 +24,8 @@ func _draw() -> void:
 			_box(box, Color("3ddc84"), 0.18)
 		for box: Array in fighter.hitboxes():
 			_box(box, Color("ff3b3b"), 0.45)
+		if fighter.ball_on == 1:
+			_box(fighter.ballbox(), Color("ff3b3b"), 0.45)
 		var feet := Vector2(fighter.x / SUB, -fighter.y / SUB)
 		draw_line(feet - Vector2(5, 0), feet + Vector2(5, 0), Color.WHITE)
 		draw_line(feet - Vector2(0, 5), feet + Vector2(0, 5), Color.WHITE)

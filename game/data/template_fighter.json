@@ -3,6 +3,8 @@
 	"health": 1000,
 	"walk_forward": 3.0,
 	"walk_back": 2.4,
+	"run": 5.4,
+	"walk_block": 1.2,
 	"jump_speed": 11.6,
 	"jump_travel": 3.4,
 	"gravity": 0.6,
@@ -11,20 +13,14 @@
 	"land_frames": 4,
 	"down_frames": 26,
 	"getup_frames": 20,
+	"tap_frames": 12,
 	"buffer_frames": 6,
 	"motion_frames": 16,
 	"max_juggle": 2,
-	"hurtboxes": {
-		"stand": [-17, 0, 34, 98],
-		"crouch": [-19, 0, 38, 64],
-		"air": [-17, 14, 34, 76],
-		"launched": [-34, 4, 68, 34]
-	},
 	"pushboxes": {
-		"stand": [-16, 0, 32, 72],
-		"crouch": [-16, 0, 32, 56],
-		"air": [-16, 14, 32, 56],
-		"launched": [-16, 0, 32, 20]
+		"stand": [-17, 0, 34, 72],
+		"crouch": [-17, 0, 34, 52],
+		"air": [-16, 14, 32, 56]
 	},
-	"moves": ["light_punch", "heavy_punch", "kick", "crouch_punch", "uppercut", "sweep", "jump_kick", "lunge_punch"]
+	"moves": ["light_punch", "heavy_punch", "kick", "crouch_punch", "uppercut", "sweep", "jump_kick", "charge", "ground_slam", "energy_ball", "throw", "taunt"]
 }

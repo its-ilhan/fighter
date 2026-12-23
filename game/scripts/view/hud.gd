@@ -1,19 +1,19 @@
 extends Control
-## Health bars, timer, messages, the pause menu and the debug text.
+## Health bars, timer, messages and the debug text.
 
 const MatchSim := preload("res://scripts/core/match_sim.gd")
 const Fighter := preload("res://scripts/core/fighter.gd")
 const Bits := preload("res://scripts/core/input_bits.gd")
-const FONT := preload("res://fonts/PressStart2P-Regular.ttf")
+const Ui := preload("res://scripts/app/ui.gd")
+const Settings := preload("res://scripts/app/settings.gd")
 
-const P1_COLOR := Color("e5484d")
-const P2_COLOR := Color("3e8bff")
-const CREAM := Color("f3ead2")
-const GOLD := Color("f5b731")
-const GREY := Color("a5a3b8")
+const CREAM := Ui.CREAM
+const GOLD := Ui.GOLD
+const GREY := Ui.GREY
+const RED := Ui.RED
 const BAR := 250.0
-const STATE_NAMES := ["IDLE", "WALK FWD", "WALK BACK", "CROUCH", "BLOCK", "PREJUMP", "JUMP",
-	"LAND", "ATTACK", "BLOCKSTUN", "HITSTUN", "LAUNCHED", "DOWN", "GETUP", "KO", "WIN"]
+const STATE_NAMES := ["IDLE", "WALK FWD", "WALK BACK", "CROUCH", "BLOCK", "RUN", "PREJUMP", "JUMP",
+	"LAND", "ATTACK", "BLOCKSTUN", "HITSTUN", "LAUNCHED", "THROWING", "HELD", "DOWN", "GETUP", "KO", "WIN"]
 
 var game: Node   # match.gd
 var trail := [1.0, 1.0]     # the slow red part of each health bar
@@ -50,6 +50,9 @@ func on_tick(sim: MatchSim, inputs: Array) -> void:
 			if event["combo"] >= 2:
 				combo_text[who] = "%d HITS" % event["combo"]
 				combo_time[who] = 70
+		if event["type"] == "escape":
+			combo_text = ["THROW ESCAPED", ""]
+			combo_time = [70, 0]
 		if event["type"] == "hit" or event["type"] == "block":
 			var advantage := ""
 			if event["knockdown"]:
@@ -60,46 +63,36 @@ func on_tick(sim: MatchSim, inputs: Array) -> void:
 				event["type"].to_upper(), event["damage"], advantage]
 
 
-func reset() -> void:
-	trail = [1.0, 1.0]
-	combo_time = [0, 0]
-	last_hit = ""
-	input_log = [[], []]
-
-
 # --- Drawing ----------------------------------------------------------------
 
-func _text(text: String, at: Vector2, color := CREAM, font_size := 8) -> void:
-	draw_string(FONT, at + Vector2(1, 1) * (font_size / 8), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0, 0, 0, 0.8))
-	draw_string(FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+func _text(words: String, at: Vector2, color := CREAM, font_size := 8) -> void:
+	Ui.text(self, words, at, color, font_size)
 
 
-func _center(text: String, y: float, color := CREAM, font_size := 8) -> void:
-	_text(text, Vector2(floorf(320 - text.length() * font_size / 2.0), y), color, font_size)
+func _center(words: String, y: float, color := CREAM, font_size := 8) -> void:
+	Ui.center(self, words, y, color, font_size)
 
 
-func _right(text: String, right: float, y: float, color := CREAM, font_size := 8) -> void:
-	_text(text, Vector2(right - text.length() * font_size, y), color, font_size)
+func _right(words: String, edge: float, y: float, color := CREAM, font_size := 8) -> void:
+	Ui.right(self, words, edge, y, color, font_size)
 
 
 func _draw() -> void:
 	if game == null:
 		return
 	if game.load_errors != "":
-		_center("COULD NOT START", 120, P1_COLOR, 16)
-		draw_multiline_string(FONT, Vector2(40, 160), game.load_errors, HORIZONTAL_ALIGNMENT_LEFT, 560, 8)
+		_center("COULD NOT START", 120, RED, 16)
+		draw_multiline_string(Ui.FONT, Vector2(40, 160), game.load_errors, HORIZONTAL_ALIGNMENT_LEFT, 560, 8)
 		return
 	var sim: MatchSim = game.sim
 	_draw_bars(sim)
 	_draw_messages(sim)
 	if game.debug:
 		_draw_debug(sim)
-	if game.replaying and not game.stepping:
-		_center("REPLAY", 62, GOLD)
+	if game.replay != null and not game.stepping:
+		_center("REPLAY    ESC: LEAVE", 62, GOLD)
 	if game.stepping:
 		_center("PAUSED   SPACE: NEXT FRAME   ESC: PLAY", 62, GOLD)
-	elif game.paused:
-		_draw_pause()
 
 
 func _draw_bars(sim: MatchSim) -> void:
@@ -116,13 +109,18 @@ func _draw_bars(sim: MatchSim) -> void:
 		var wins := sim.wins_1 if i == 0 else sim.wins_2
 		for n in MatchSim.WINS_NEEDED:
 			var x := 24 + BAR - 10 - n * 14 if i == 0 else 640 - 24 - BAR + n * 14
+			if sim.training:
+				break
 			draw_rect(Rect2(x, 36, 10, 10), CREAM)
 			draw_rect(Rect2(x + 2, 38, 6, 6), GOLD if n < wins else Color("2b1820"))
-	_text("PLAYER 1", Vector2(24, 46), P1_COLOR)
-	var name_2: String = "PLAYER 2" if game.dummy == 0 else "DUMMY: " + game.DUMMY_NAMES[game.dummy]
-	_right(name_2, 616, 46, P2_COLOR)
-	var seconds := ceili(sim.time_left / 60.0)
-	_center("%02d" % seconds, 34, CREAM if seconds > 10 else P1_COLOR, 16)
+	var names: Array = game.app.names_for(game.config)
+	_text(names[0], Vector2(24, 46), Ui.COLOURS[game.config["colours"][0]])
+	_right(names[1], 616, 46, Ui.COLOURS[game.config["colours"][1]])
+	if sim.training:
+		_center("TRAINING", 30, GREY)
+	else:
+		var seconds := ceili(sim.time_left / 60.0)
+		_center("%02d" % seconds, 34, CREAM if seconds > 10 else RED, 16)
 
 
 func _draw_messages(sim: MatchSim) -> void:
@@ -135,58 +133,38 @@ func _draw_messages(sim: MatchSim) -> void:
 	match sim.phase:
 		MatchSim.Phase.INTRO:
 			if sim.phase_ticks > 40:
-				_center("ROUND %d" % sim.round_number, 130, CREAM, 24)
+				_center("GET READY" if sim.training else "ROUND %d" % sim.round_number, 130, CREAM, 24)
 			else:
 				_center("FIGHT!", 130, GOLD, 32)
-			if sim.round_number == 1 and not game.debug and not game.replaying:
+			if sim.round_number == 1 and not game.debug and game.replay == null:
 				_draw_controls(284)
 		MatchSim.Phase.ROUND_END:
 			var by_time: bool = sim.time_left <= 0 and sim.fighters[0].health > 0 and sim.fighters[1].health > 0
-			_center("TIME UP" if by_time else "K.O.", 120, P1_COLOR, 32)
+			_center("TIME UP" if by_time else "K.O.", 120, RED, 32)
 			if sim.phase_ticks < 110:
-				_center(["PLAYER 1 WINS THE ROUND", "PLAYER 2 WINS THE ROUND", "DRAW"][sim.round_winner], 146)
+				var line: String = "DRAW" if sim.round_winner == 2 else game.app.names_for(game.config)[sim.round_winner] + " WINS THE ROUND"
+				_center(line, 146)
 		MatchSim.Phase.MATCH_END:
-			_center("PLAYER %d WINS!" % (sim.match_winner + 1), 120, GOLD, 24)
-			if not game.paused:
-				_center("ENTER: REMATCH    R: WATCH REPLAY", 150)
-	if game.replay_result != "" and (game.replaying or sim.phase == MatchSim.Phase.MATCH_END or game.paused):
-		_center(game.replay_result, 76, Color("3ddc84") if game.replay_ok else P1_COLOR)
+			_center(game.app.names_for(game.config)[sim.match_winner] + " WINS!", 120, GOLD, 24)
 
 
+## A reminder of the keys, while the first round is starting.
 func _draw_controls(y: float) -> void:
 	draw_rect(Rect2(0, y - 13, 640, 100), Color(0, 0, 0, 0.8))
-	_text("PLAYER 1", Vector2(24, y), P1_COLOR)
-	_text("MOVE     W A S D", Vector2(24, y + 14))
-	_text("LIGHT F     HEAVY G", Vector2(24, y + 26))
-	_text("KICK  V     BLOCK B", Vector2(24, y + 38))
-	_text("PLAYER 2", Vector2(352, y), P2_COLOR)
-	_text("MOVE     ARROW KEYS", Vector2(352, y + 14))
-	_text("LIGHT K     HEAVY L", Vector2(352, y + 26))
-	_text("KICK  ,     BLOCK .", Vector2(352, y + 38))
-	_center("DOWN + ATTACK: LOW MOVES   ROLL DOWN TO FORWARD + PUNCH: LUNGE", y + 53, GOLD)
-	_center("ESC: PAUSE   TAB: DEBUG VIEW", y + 67, GREY)
-
-
-func _draw_pause() -> void:
-	draw_rect(Rect2(0, 0, 640, 360), Color(0, 0, 0, 0.55))
-	draw_rect(Rect2(140, 66, 360, 204), Color("14131f"))
-	draw_rect(Rect2(140, 66, 360, 204), CREAM, false, 2.0)
-	_center("PAUSED", 96, GOLD, 16)
-	var lines := [
-		["ESC", "KEEP PLAYING"],
-		["ENTER", "START A NEW MATCH"],
-		["R", "CHECK AND WATCH REPLAY"],
-		["M", "PLAYER 2: " + game.DUMMY_NAMES[game.dummy]],
-		["TAB", "DEBUG VIEW " + ("ON" if game.debug else "OFF")],
-		["SPACE", "STEP ONE FRAME"],
-		["F11", "FULL SCREEN"],
-	]
-	for i in lines.size():
-		_right(lines[i][0], 212, 122 + i * 16, GOLD)
-		_text(lines[i][1], Vector2(228, 122 + i * 16))
-	if game.replay_result != "":
-		_center(game.replay_result, 254, Color("3ddc84") if game.replay_ok else P1_COLOR)
-	_draw_controls(284)
+	for i in 2:
+		if i == 1 and game.config["mode"] != "versus":
+			_text("DOWN + ATTACK: LOW MOVES", Vector2(352, y + 14), GREY)
+			_text("LIGHT + HEAVY: THROW", Vector2(352, y + 26), GREY)
+			_text("TAP FORWARD TWICE: RUN", Vector2(352, y + 38), GREY)
+			break
+		var x := 24.0 if i == 0 else 352.0
+		var k: Array = Settings.keys[i].map(Settings.key_name)
+		_text("PLAYER %d" % (i + 1), Vector2(x, y), Ui.COLOURS[game.config["colours"][i]])
+		var arrows: bool = Settings.keys[i].slice(0, 4) == Settings.DEFAULT_KEYS[1].slice(0, 4)
+		_text("MOVE   " + ("ARROW KEYS" if arrows else "%s %s %s %s" % [k[0], k[2], k[1], k[3]]), Vector2(x, y + 14))
+		_text("LIGHT %s   HEAVY %s   TAUNT %s" % [k[4], k[5], k[8]], Vector2(x, y + 26))
+		_text("KICK  %s   BLOCK %s" % [k[6], k[7]], Vector2(x, y + 38))
+	_center("ESC: PAUSE, ALL MOVES AND SETTINGS", y + 60, GOLD)
 
 
 func _draw_debug(sim: MatchSim) -> void:
@@ -243,7 +221,7 @@ func _draw_input(bits: int, at: Vector2) -> void:
 		draw_line(middle - direction.normalized() * 4, tip, CREAM, 1.0)
 		draw_rect(Rect2(tip - Vector2(1, 1), Vector2(3, 3)), CREAM)
 	var x := at.x + 14
-	for button: Array in [[Bits.LIGHT, "L"], [Bits.HEAVY, "H"], [Bits.KICK, "K"], [Bits.BLOCK, "B"]]:
+	for button: Array in [[Bits.LIGHT, "L"], [Bits.HEAVY, "H"], [Bits.KICK, "K"], [Bits.BLOCK, "B"], [Bits.TAUNT, "T"]]:
 		if bits & button[0]:
 			_text(button[1], Vector2(x, at.y), GOLD)
 			x += 9

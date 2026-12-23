@@ -5,11 +5,15 @@ extends RefCounted
 const Bits := preload("res://scripts/core/input_bits.gd")
 const FighterData := preload("res://scripts/core/fighter_data.gd")
 
-enum State { IDLE, WALK_F, WALK_B, CROUCH, BLOCK, PREJUMP, JUMP, LAND, ATTACK,
-	BLOCKSTUN, HITSTUN, LAUNCHED, DOWN, GETUP, KO, WIN }
+enum State { IDLE, WALK_F, WALK_B, CROUCH, BLOCK, RUN, PREJUMP, JUMP, LAND, ATTACK,
+	BLOCKSTUN, HITSTUN, LAUNCHED, THROWING, HELD, DOWN, GETUP, KO, WIN }
 
 const HISTORY := 24
 const NOT_PRESSED := 99
+const THROW_HOLD := 16      # ticks the victim is held before being thrown
+const THROW_END := 36
+const THROW_ESCAPE := 10    # ticks the victim has to break free
+const SAFE_TICKS := 8       # no throws right after getting up or recovering
 
 var data: FighterData
 
@@ -33,8 +37,16 @@ var juggle := 0
 var air_used := 0
 var jump_dir := 0
 var held := 0
-var wanted := -1               # the ground move meant by the last button press
+var wanted := -1               # the move meant by the last button press
 var wanted_age := NOT_PRESSED  # ticks since that press
+var tap_dir := 0               # last left or right tap, for double-tap to run
+var tap_age := NOT_PRESSED
+var run_age := NOT_PRESSED     # ticks since a double tap
+var safe := 0                  # ticks left in which throws don't work on this fighter
+var ball_on := 0               # the energy ball, if one is flying
+var ball_x := 0
+var ball_y := 0
+var ball_dir := 1
 var history := PackedInt32Array()
 var history_pos := 0
 
@@ -63,6 +75,12 @@ func reset(start_x: int, start_facing: int) -> void:
 	juggle = 0
 	air_used = 0
 	jump_dir = 0
+	tap_dir = 0
+	safe = 0
+	ball_on = 0
+	ball_x = 0
+	ball_y = 0
+	ball_dir = 1
 	history.fill(0)
 	history_pos = 0
 	clear_buffer()
@@ -77,28 +95,45 @@ func read_input(bits: int) -> void:
 	held = bits
 	history_pos = (history_pos + 1) % HISTORY
 	history[history_pos] = bits
+	tap_age = mini(tap_age + 1, NOT_PRESSED)
+	run_age = mini(run_age + 1, NOT_PRESSED)
 	if hitstop == 0:
 		wanted_age = mini(wanted_age + 1, NOT_PRESSED)
-	if pressed & (Bits.LIGHT | Bits.HEAVY | Bits.KICK):
+	if pressed & (Bits.LIGHT | Bits.HEAVY | Bits.KICK | Bits.TAUNT):
 		wanted = _meant_move(pressed)
 		wanted_age = 0
+	for direction: int in [1, -1]:
+		if pressed & (Bits.RIGHT if direction == 1 else Bits.LEFT):
+			if tap_dir == direction and tap_age <= data.stats["tap_frames"]:
+				run_age = 0
+			tap_dir = direction
+			tap_age = 0
 
 
 func clear_buffer() -> void:
 	wanted = -1
 	wanted_age = NOT_PRESSED
+	tap_age = NOT_PRESSED
+	run_age = NOT_PRESSED
 
 
 ## The move a button press means, decided at the moment it is pressed.
 func _meant_move(pressed: int) -> int:
 	var crouching := held & Bits.DOWN
-	if pressed & (Bits.LIGHT | Bits.HEAVY) and did_quarter_circle():
-		return data.move_ids["lunge_punch"]
+	if pressed & (Bits.LIGHT | Bits.HEAVY):
+		if held & Bits.LIGHT and held & Bits.HEAVY:
+			return data.move_ids["throw"]
+		if did_motion([6, 3, 2]):
+			return data.move_ids["charge" if pressed & Bits.HEAVY else "energy_ball"]
+		if did_motion([4, 1, 2]):
+			return data.move_ids["ground_slam"]
 	if pressed & Bits.HEAVY:
 		return data.move_ids["uppercut" if crouching else "heavy_punch"]
 	if pressed & Bits.KICK:
 		return data.move_ids["sweep" if crouching else "kick"]
-	return data.move_ids["crouch_punch" if crouching else "light_punch"]
+	if pressed & Bits.LIGHT:
+		return data.move_ids["crouch_punch" if crouching else "light_punch"]
+	return data.move_ids["taunt"]
 
 
 ## The last move asked for, if the press is still fresh enough to count, or -1.
@@ -107,15 +142,15 @@ func buffered_move() -> int:
 	return wanted if wanted_age <= data.stats["buffer_frames"] else -1
 
 
-## True if down, down-forward, forward was rolled in the last few ticks.
-func did_quarter_circle() -> bool:
-	const MOTION := [6, 3, 2]
+## True if the directions were rolled in the last few ticks. The list is newest
+## first, as number-pad digits: [6, 3, 2] = down, down-forward, forward.
+func did_motion(motion: Array) -> bool:
 	var found := 0
-	for i in data.stats["motion_frames"]:
+	for i: int in data.stats["motion_frames"]:
 		var bits := history[posmod(history_pos - i, HISTORY)]
-		if Bits.numpad(bits, facing) == MOTION[found]:
+		if Bits.numpad(bits, facing) == motion[found]:
 			found += 1
-			if found == MOTION.size():
+			if found == motion.size():
 				return true
 	return false
 
@@ -128,7 +163,7 @@ func set_state(new_state: int) -> void:
 
 
 func is_airborne() -> bool:
-	return y > 0 or state == State.JUMP or state == State.LAUNCHED
+	return y > 0 and state != State.HELD or state == State.JUMP or state == State.LAUNCHED
 
 
 func is_neutral() -> bool:
@@ -138,13 +173,18 @@ func is_neutral() -> bool:
 func can_be_hit() -> bool:
 	if state == State.LAUNCHED:
 		return juggle < data.stats["max_juggle"]
-	return state < State.DOWN
+	return state < State.LAUNCHED
+
+
+func can_be_thrown() -> bool:
+	return safe == 0 and not is_airborne() and state <= State.ATTACK and state != State.PREJUMP
 
 
 func update(other_x: int) -> void:
 	state_frame += 1
+	safe = maxi(0, safe - 1)
 	match state:
-		State.IDLE, State.WALK_F, State.WALK_B, State.CROUCH, State.BLOCK:
+		State.IDLE, State.WALK_F, State.WALK_B, State.CROUCH, State.BLOCK, State.RUN:
 			_neutral(other_x)
 		State.PREJUMP:
 			if state_frame > data.stats["prejump_frames"]:
@@ -153,7 +193,8 @@ func update(other_x: int) -> void:
 				vx = jump_dir * data.stats["jump_travel"]
 				air_used = 0
 		State.JUMP:
-			if air_used == 0 and buffered_move() >= 0:
+			var next := buffered_move()
+			if air_used == 0 and next >= 0 and next != data.move_ids["taunt"]:
 				air_used = 1
 				_start_move(data.move_ids["jump_kick"])
 		State.LAND:
@@ -165,16 +206,22 @@ func update(other_x: int) -> void:
 			low = 1 if held & Bits.DOWN else 0
 			stun -= 1
 			if stun <= 0:
+				safe = SAFE_TICKS
 				_neutral(other_x)
 		State.HITSTUN:
 			stun -= 1
 			if stun <= 0:
+				safe = SAFE_TICKS
+				_neutral(other_x)
+		State.THROWING:
+			if state_frame > THROW_END:
 				_neutral(other_x)
 		State.DOWN:
 			if state_frame > data.stats["down_frames"]:
 				set_state(State.GETUP)
 		State.GETUP:
 			if state_frame > data.stats["getup_frames"]:
+				safe = SAFE_TICKS
 				_neutral(other_x)
 
 
@@ -189,19 +236,23 @@ func _neutral(other_x: int) -> void:
 	if other_x != x:
 		facing = 1 if other_x > x else -1
 
-	if held & Bits.BLOCK:
-		low = 1 if held & Bits.DOWN else 0
-		_keep_state(State.BLOCK)
-		return
-	var next := buffered_move()
-	if next >= 0:
-		_start_move(next)
-		return
 	var forward := 0
 	if held & Bits.RIGHT:
 		forward = facing
 	elif held & Bits.LEFT:
 		forward = -facing
+
+	if held & Bits.BLOCK:
+		low = 1 if held & Bits.DOWN else 0
+		# Standing guard can shuffle slowly. Crouching guard stays put.
+		if low == 0:
+			vx = forward * facing * data.stats["walk_block"]
+		_keep_state(State.BLOCK)
+		return
+	var next := buffered_move()
+	if next >= 0 and not (data.moves[next]["shoots"] and ball_on == 1):
+		_start_move(next)
+		return
 	if held & Bits.UP:
 		jump_dir = forward * facing
 		set_state(State.PREJUMP)
@@ -209,8 +260,13 @@ func _neutral(other_x: int) -> void:
 		low = 1
 		_keep_state(State.CROUCH)
 	elif forward > 0:
-		vx = facing * data.stats["walk_forward"]
-		_keep_state(State.WALK_F)
+		# Double-tap forward runs for as long as forward is held.
+		if state == State.RUN or (run_age <= 5 and tap_dir == facing):
+			vx = facing * data.stats["run"]
+			_keep_state(State.RUN)
+		else:
+			vx = facing * data.stats["walk_forward"]
+			_keep_state(State.WALK_F)
 	elif forward < 0:
 		vx = -facing * data.stats["walk_back"]
 		_keep_state(State.WALK_B)
@@ -218,9 +274,9 @@ func _neutral(other_x: int) -> void:
 		_keep_state(State.IDLE)
 
 
-func _keep_state(wanted: int) -> void:
-	if state != wanted:
-		set_state(wanted)
+func _keep_state(new_state: int) -> void:
+	if state != new_state:
+		set_state(new_state)
 
 
 func _start_move(id: int) -> void:
@@ -230,17 +286,22 @@ func _start_move(id: int) -> void:
 	low = 1 if data.moves[id]["stance"] == "crouch" else 0
 	if data.moves[id]["stance"] != "air":
 		vx = 0
-	clear_buffer()
+	wanted = -1
+	wanted_age = NOT_PRESSED
 
 
 func _attack(other_x: int) -> void:
 	var info := data.moves[move]
+	var next := buffered_move()
+	# Light and heavy are never pressed on exactly the same tick, so the first
+	# few ticks of a punch can still turn into a throw.
+	if next == data.move_ids["throw"] and state_frame <= 4 and info["stance"] != "air" and move != next:
+		_start_move(next)
+		return
 	# A move that connected can be cancelled into certain other moves: a combo.
-	if move_hit != 0 and not info["cancel"].is_empty():
-		var next := buffered_move()
-		if next in info["cancel"]:
-			_start_move(next)
-			return
+	if move_hit != 0 and next in info["cancel"] and not (data.moves[next]["shoots"] and ball_on == 1):
+		_start_move(next)
+		return
 	if state_frame > info["total"]:
 		if info["stance"] == "air":
 			move = -1
@@ -251,6 +312,11 @@ func _attack(other_x: int) -> void:
 	if info["stance"] != "air":
 		var sliding: bool = state_frame >= info["slide_from"] and state_frame <= info["slide_to"]
 		vx = facing * info["slide_speed"] if sliding else 0
+	if info["shoots"] and state_frame == info["startup"] + 1:
+		ball_on = 1
+		ball_dir = facing
+		ball_x = x + facing * info["ball_start"][0]
+		ball_y = info["ball_start"][1]
 
 
 ## Moves the fighter by its speed. Walls are handled by the match.
@@ -276,6 +342,56 @@ func move_body() -> void:
 			set_state(State.LAND)
 
 
+# --- Which picture to show ---------------------------------------------------
+
+## The sprite frame for right now. The hitboxes belong to the frame, so what you
+## see is always what can hit and be hit.
+func frame_id() -> int:
+	return data.frame_ids[_frame_name()] if state != State.ATTACK else data.moves[move]["timeline"][state_frame - 1]
+
+
+func _frame_name() -> String:
+	var t := state_frame - 1
+	match state:
+		State.WALK_F:
+			return "walk_%d" % (t / 5 % 8)
+		State.WALK_B:
+			return "walk_%d" % (7 - t / 6 % 8)
+		State.RUN:
+			return "run_%d" % (t / 5 % 4)
+		State.CROUCH:
+			return "squat" if t < 3 else "crouch"
+		State.BLOCK:
+			if low == 1:
+				return "block_low"
+			return "block_walk_%d" % (t / 8 % 4) if vx != 0 else "block_high"
+		State.BLOCKSTUN:
+			return "block_low" if low == 1 else "block_high"
+		State.PREJUMP, State.LAND:
+			return "squat"
+		State.JUMP:
+			if vy > 4 * FighterData.SUB:
+				return "jump_0"
+			return "jump_1" if vy > -5 * FighterData.SUB else "jump_2"
+		State.HITSTUN:
+			if low == 1:
+				return "hurt_low"
+			return "hurt_0" if t < 2 or stun < 6 else "hurt_1"
+		State.LAUNCHED:
+			return "fall_0" if vy > 0 else "fall_1"
+		State.THROWING:
+			return "throw_1" if t < THROW_HOLD else "throw_2"
+		State.HELD:
+			return "hurt_1"
+		State.DOWN, State.KO:
+			return "lying"
+		State.GETUP:
+			return "get_up_0" if t < 11 else "get_up_1"
+		State.WIN:
+			return "win_2" if t < 40 else "win_%d" % (t / 14 % 2)
+	return "idle_%d" % (t / 9 % 4)
+
+
 # --- Boxes: [left, bottom, width, height] in match coordinates ---------------
 
 func place_box(box: Array[int]) -> Array[int]:
@@ -283,24 +399,10 @@ func place_box(box: Array[int]) -> Array[int]:
 	return [left, y + box[1], box[2], box[3]]
 
 
-func _shape() -> String:
-	if state == State.LAUNCHED:
-		return "launched"
-	if is_airborne():
-		return "air"
-	return "crouch" if low == 1 else "stand"
-
-
 func hurtboxes() -> Array:
 	if not can_be_hit():
 		return []
-	var boxes := [place_box(data.stats["hurt_" + _shape()])]
-	# A stretched-out arm or leg can be hit too.
-	if state == State.ATTACK:
-		var info := data.moves[move]
-		if state_frame > info["startup"] and info["limb_box"][2] > 0:
-			boxes.append(place_box(info["limb_box"]))
-	return boxes
+	return data.frame_hurt[frame_id()].map(place_box)
 
 
 func hitboxes() -> Array:
@@ -309,13 +411,20 @@ func hitboxes() -> Array:
 	var info := data.moves[move]
 	if state_frame <= info["startup"] or state_frame > info["startup"] + info["active"]:
 		return []
-	return [place_box(info["hitbox"])]
+	return data.frame_hit[frame_id()].map(place_box)
+
+
+func ballbox() -> Array:
+	if ball_on == 0:
+		return []
+	var box: Array[int] = data.moves[data.move_ids["energy_ball"]]["ball_box"]
+	return [ball_x + box[0], ball_y + box[1], box[2], box[3]]
 
 
 func pushbox() -> Array:
-	if state == State.DOWN or state == State.KO or state == State.LAUNCHED:
+	if state >= State.LAUNCHED:
 		return []
-	return place_box(data.stats["push_" + _shape()])
+	return place_box(data.stats["push_air" if is_airborne() else ("push_crouch" if low == 1 else "push_stand")])
 
 
 # --- Saving and loading, used by replays now and online play later -----------
@@ -323,7 +432,8 @@ func pushbox() -> Array:
 func save() -> PackedInt64Array:
 	var out := PackedInt64Array([x, y, vx, vy, push_vx, facing, health, state, state_frame,
 		move, move_hit, low, stun, hitstop, combo, juggle, air_used, jump_dir, held,
-		wanted, wanted_age, history_pos])
+		wanted, wanted_age, tap_dir, tap_age, run_age, safe, ball_on, ball_x, ball_y, ball_dir,
+		history_pos])
 	for value in history:
 		out.append(value)
 	return out
@@ -351,6 +461,14 @@ func restore(s: PackedInt64Array) -> void:
 	held = s[18]
 	wanted = s[19]
 	wanted_age = s[20]
-	history_pos = s[21]
+	tap_dir = s[21]
+	tap_age = s[22]
+	run_age = s[23]
+	safe = s[24]
+	ball_on = s[25]
+	ball_x = s[26]
+	ball_y = s[27]
+	ball_dir = s[28]
+	history_pos = s[29]
 	for i in HISTORY:
-		history[i] = s[22 + i]
+		history[i] = s[30 + i]

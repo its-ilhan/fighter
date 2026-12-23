@@ -24,6 +24,8 @@ var data: FighterData
 var fighters: Array[Fighter] = []
 ## What happened this tick, for the screen only. Not part of the saved state.
 var events: Array[Dictionary] = []
+## Practice: no timer, nobody can be knocked out, health comes back.
+var training := false
 
 # --- Saved state
 var frame := 0
@@ -37,8 +39,9 @@ var round_winner := -1   # 0 = player 1, 1 = player 2, 2 = draw, -1 = not decide
 var match_winner := -1
 
 
-func _init(fighter_data: FighterData) -> void:
+func _init(fighter_data: FighterData, is_training := false) -> void:
 	data = fighter_data
+	training = is_training
 	fighters = [Fighter.new(data), Fighter.new(data)]
 	_reset_round()
 
@@ -67,8 +70,11 @@ func tick(input_1: int, input_2: int) -> void:
 		Phase.FIGHT:
 			_step(input_1, input_2)
 			_check_hits()
-			time_left -= 1
-			_check_round_over()
+			if training:
+				_refill_health()
+			else:
+				time_left -= 1
+				_check_round_over()
 		Phase.ROUND_END:
 			_step(0, 0)
 			_pose_winner()
@@ -85,6 +91,8 @@ func _step(input_1: int, input_2: int) -> void:
 	var b := fighters[1]
 	a.read_input(input_1)
 	b.read_input(input_2)
+	_check_throw_escape(a, b)
+	_check_throw_escape(b, a)
 	var a_frozen := a.hitstop > 0
 	var b_frozen := b.hitstop > 0
 	var a_old := a.x
@@ -105,6 +113,17 @@ func _step(input_1: int, input_2: int) -> void:
 	_keep_in_stage(b)
 	_keep_together(a, b, a_old, b_old)
 	_push_apart(a, b)
+	_carry_thrown(0)
+	_carry_thrown(1)
+	_move_ball(a)
+	_move_ball(b)
+
+
+func _refill_health() -> void:
+	var full: int = data.stats["health"]
+	for f in fighters:
+		if f.is_neutral() and f.state_frame > 20:
+			f.health = mini(full, f.health + 25)
 
 
 func _keep_in_stage(f: Fighter) -> void:
@@ -155,39 +174,152 @@ static func _overlap(p: Array, q: Array) -> bool:
 	return p[0] < q[0] + q[2] and q[0] < p[0] + p[2] and p[1] < q[1] + q[3] and q[1] < p[1] + p[3]
 
 
+# --- Throws and energy balls --------------------------------------------------
+
+## A held fighter breaks free by pressing throw quickly.
+func _check_throw_escape(victim: Fighter, thrower: Fighter) -> void:
+	if victim.state != Fighter.State.HELD or thrower.state_frame > Fighter.THROW_ESCAPE:
+		return
+	if victim.wanted == data.move_ids["throw"] and victim.wanted_age <= 4:
+		_break_throw(victim, thrower)
+
+
+func _break_throw(a: Fighter, b: Fighter) -> void:
+	for f: Fighter in [a, b]:
+		f.y = 0
+		f.move = -1
+		f.stun = 16
+		f.push_vx = -f.facing * 5 * SUB
+		f.clear_buffer()
+		f.set_state(Fighter.State.BLOCKSTUN)
+	events.append({"type": "escape", "x": (a.x + b.x) / 2, "y": 70 * SUB})
+
+
+## Keeps the victim in the thrower's hands, then lets go.
+func _carry_thrown(who: int) -> void:
+	var thrower := fighters[who]
+	var victim := fighters[1 - who]
+	if thrower.state != Fighter.State.THROWING or victim.state != Fighter.State.HELD:
+		return
+	var reach := 34 * SUB
+	victim.x = thrower.x + thrower.facing * reach
+	if absi(victim.x) > WALL:
+		victim.x = clampi(victim.x, -WALL, WALL)
+		thrower.x = victim.x - thrower.facing * reach
+	victim.y = mini(thrower.state_frame, 14) * SUB
+	if thrower.state_frame <= Fighter.THROW_HOLD:
+		return
+	var info := data.moves[data.move_ids["throw"]]
+	var damage := 0
+	if phase == Phase.FIGHT:
+		damage = _limit_damage(victim, info["damage"])
+		victim.combo = 1
+		events.append({"type": "hit", "attacker": who, "damage": damage, "combo": 1,
+			"move": info["name"], "knockdown": true, "has_advantage": false, "advantage": 0,
+			"heavy": true, "x": victim.x, "y": 60 * SUB})
+	victim.health -= damage
+	victim.vx = thrower.facing * info["launch_x"]
+	victim.vy = info["launch_y"]
+	victim.juggle = data.stats["max_juggle"]   # no free hits after a throw
+	victim.set_state(Fighter.State.LAUNCHED)
+
+
+func _move_ball(f: Fighter) -> void:
+	if f.ball_on == 0:
+		return
+	f.ball_x += f.ball_dir * data.moves[data.move_ids["energy_ball"]]["ball_speed"]
+	if absi(f.ball_x) > STAGE_HALF:
+		f.ball_on = 0
+
+
+func _limit_damage(victim: Fighter, damage: int) -> int:
+	return mini(damage, victim.health - 1) if training else mini(damage, victim.health)
+
+
 # --- Hits -------------------------------------------------------------------
 
 ## Both fighters are checked before anything is applied, so neither player has
 ## an advantage and two hits on the same tick trade.
 func _check_hits() -> void:
-	var first := _touching(fighters[0], fighters[1])
-	var second := _touching(fighters[1], fighters[0])
-	var move_1 := fighters[0].move
-	var move_2 := fighters[1].move
-	var facing_1 := fighters[0].facing
-	var facing_2 := fighters[1].facing
-	var frame_1 := fighters[0].state_frame
-	var frame_2 := fighters[1].state_frame
-	if first:
-		_apply_hit(0, move_1, facing_1, frame_1, second)
-	if second:
-		_apply_hit(1, move_2, facing_2, frame_2, first)
+	var a := fighters[0]
+	var b := fighters[1]
+	var a_hits := _touching(a.hitboxes(), b.hurtboxes())
+	var b_hits := _touching(b.hitboxes(), a.hurtboxes())
+	var a_throws := _throw_connects(a, b) and not b_hits
+	var b_throws := _throw_connects(b, a) and not a_hits
+	# Two balls destroy each other.
+	if a.ball_on and b.ball_on and _overlap(a.ballbox(), b.ballbox()):
+		events.append({"type": "clash", "x": (a.ball_x + b.ball_x) / 2, "y": a.ball_y})
+		a.ball_on = 0
+		b.ball_on = 0
+	var a_ball := a.ball_on == 1 and not a_hits and _touching([a.ballbox()], b.hurtboxes())
+	var b_ball := b.ball_on == 1 and not b_hits and _touching([b.ballbox()], a.hurtboxes())
+	var a_move := a.move
+	var b_move := b.move
+	var a_frame := a.state_frame
+	var b_frame := b.state_frame
+	var a_facing := a.facing
+	var b_facing := b.facing
+	if a_throws and b_throws:
+		_break_throw(a, b)
+	elif a_throws:
+		_start_throw(a, b)
+	elif b_throws:
+		_start_throw(b, a)
+	if a_hits:
+		_apply_hit(0, a_move, a_facing, a_frame, b_hits or b_ball)
+	if b_hits:
+		_apply_hit(1, b_move, b_facing, b_frame, a_hits or a_ball)
+	if a_ball:
+		_apply_ball(0)
+	if b_ball:
+		_apply_ball(1)
 
 
-func _touching(attacker: Fighter, victim: Fighter) -> bool:
-	for hit: Array in attacker.hitboxes():
-		for hurt: Array in victim.hurtboxes():
+func _touching(hits: Array, hurts: Array) -> bool:
+	for hit: Array in hits:
+		for hurt: Array in hurts:
 			if _overlap(hit, hurt):
 				return true
 	return false
 
 
-func _apply_hit(who: int, move_id: int, facing: int, move_frame: int, traded: bool) -> void:
+func _throw_connects(attacker: Fighter, victim: Fighter) -> bool:
+	if attacker.state != Fighter.State.ATTACK or attacker.move != data.move_ids["throw"]:
+		return false
+	var info := data.moves[attacker.move]
+	if attacker.state_frame <= info["startup"] or attacker.state_frame > info["startup"] + info["active"]:
+		return false
+	var gap := (victim.x - attacker.x) * attacker.facing
+	return victim.can_be_thrown() and gap >= 0 and gap <= info["reach"]
+
+
+func _start_throw(thrower: Fighter, victim: Fighter) -> void:
+	thrower.set_state(Fighter.State.THROWING)
+	thrower.move = -1
+	thrower.vx = 0
+	thrower.push_vx = 0
+	victim.set_state(Fighter.State.HELD)
+	victim.move = -1
+	victim.low = 0
+	victim.vx = 0
+	victim.push_vx = 0
+	victim.facing = -thrower.facing
+	events.append({"type": "grab", "x": victim.x, "y": 70 * SUB})
+
+
+func _apply_ball(who: int) -> void:
+	var owner := fighters[who]
+	_apply_hit(who, data.move_ids["energy_ball"], owner.ball_dir, 0, false, true)
+	owner.ball_on = 0
+
+
+func _apply_hit(who: int, move_id: int, facing: int, move_frame: int, traded: bool, by_ball := false) -> void:
 	var attacker := fighters[who]
 	var victim := fighters[1 - who]
 	var info := data.moves[move_id]
 	var away := facing
-	if victim.x != attacker.x:
+	if victim.x != attacker.x and not by_ball:
 		away = 1 if victim.x > attacker.x else -1
 	var blocked := _is_blocked(victim, info["level"])
 	var recovery_left: int = info["total"] - move_frame + 1
@@ -200,11 +332,12 @@ func _apply_hit(who: int, move_id: int, facing: int, move_frame: int, traded: bo
 		push = info["push_block"]
 		damage = mini(info["chip"], victim.health - 1)  # chip damage can't knock out
 		victim.stun = stun
+		victim.vx = 0
 		victim.set_state(Fighter.State.BLOCKSTUN)
 	else:
 		# Long combos do less damage and stun for less time.
 		var scale := maxi(40, 100 - 10 * victim.combo)
-		damage = info["damage"] * scale / 100
+		damage = _limit_damage(victim, info["damage"] * scale / 100)
 		stun = maxi(1, info["hitstun"] - victim.combo)
 		push = info["push_hit"]
 		var was_launched := victim.state == Fighter.State.LAUNCHED
@@ -224,25 +357,30 @@ func _apply_hit(who: int, move_id: int, facing: int, move_frame: int, traded: bo
 			victim.stun = stun
 			victim.vx = 0
 			victim.set_state(Fighter.State.HITSTUN)
-	victim.health = maxi(0, victim.health - damage)
+	victim.health -= damage
 	victim.hitstop = maxi(victim.hitstop, info["hitstop"])
-	if not traded:
-		attacker.move_hit = 2 if blocked else 1
-	attacker.hitstop = maxi(attacker.hitstop, info["hitstop"])
+	if not by_ball:
+		if not traded:
+			attacker.move_hit = 2 if blocked else 1
+		attacker.hitstop = maxi(attacker.hitstop, info["hitstop"])
 	# In the corner the attacker slides back instead of the victim.
-	if absi(victim.x) >= WALL and signi(victim.x) == away and not attacker.is_airborne():
+	if not by_ball and absi(victim.x) >= WALL and signi(victim.x) == away and not attacker.is_airborne():
 		attacker.push_vx = -away * push
 		victim.push_vx = 0
 	else:
 		victim.push_vx = away * push
 
-	var box := attacker.place_box(info["hitbox"])
 	var knocked_down: bool = victim.state == Fighter.State.LAUNCHED
+	var spot_x := attacker.ball_x
+	var spot_y := attacker.ball_y
+	if not by_ball:
+		var box := attacker.place_box(data.frame_hit[info["timeline"][move_frame - 1]][0])
+		spot_x = box[0] + (box[2] if facing > 0 else 0)
+		spot_y = box[1] + box[3] / 2
 	events.append({"type": "block" if blocked else "hit", "attacker": who, "damage": damage,
 		"combo": victim.combo, "move": info["name"], "knockdown": knocked_down,
-		"has_advantage": info["stance"] != "air" and not knocked_down,
-		"advantage": stun - recovery_left, "x": box[0] + (box[2] if facing > 0 else 0),
-		"y": box[1] + box[3] / 2})
+		"has_advantage": info["stance"] != "air" and not knocked_down and not by_ball,
+		"advantage": stun - recovery_left, "heavy": info["damage"] >= 80, "x": spot_x, "y": spot_y})
 
 
 ## Standing block stops everything except lows. Crouching block stops everything

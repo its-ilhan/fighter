@@ -1,16 +1,21 @@
 extends RefCounted
-## Loads the template fighter and its moves from the JSON files in res://data.
-## The files use pixels and ticks. Everything is turned into whole numbers here,
-## so the match itself never uses decimals.
+## Loads the template fighter, its moves and the boxes of every frame from the
+## JSON files in res://data. The files use pixels and ticks. Everything is turned
+## into whole numbers here, so the match itself never uses decimals.
 
 ## 1 pixel = 256 position units.
 const SUB := 256
-
-const LEVELS := ["high", "mid", "low", "overhead"]
+const LEVELS := ["high", "mid", "low", "overhead", "throw"]
+const BOXES_PATH := "res://data/boxes.json"
 
 var stats: Dictionary = {}
 var moves: Array[Dictionary] = []
 var move_ids: Dictionary = {}
+## Every frame of the sprite sheet: its name, where it can be hit, where it hits.
+var frame_names: PackedStringArray = []
+var frame_ids: Dictionary = {}
+var frame_hurt: Array[Array] = []
+var frame_hit: Array[Array] = []
 var errors: PackedStringArray = []
 
 
@@ -19,19 +24,20 @@ static func sub(pixels: Variant) -> int:
 
 
 func load_fighter(path: String = "res://data/template_fighter.json") -> bool:
+	_load_frames()
 	var raw := _read(path)
 	if raw.is_empty():
 		return false
 	var int_keys := ["health", "prejump_frames", "land_frames", "down_frames", "getup_frames",
-		"buffer_frames", "motion_frames", "max_juggle"]
-	var px_keys := ["walk_forward", "walk_back", "jump_speed", "jump_travel", "gravity", "friction"]
+		"buffer_frames", "motion_frames", "max_juggle", "tap_frames"]
+	var px_keys := ["walk_forward", "walk_back", "walk_block", "run", "jump_speed", "jump_travel",
+		"gravity", "friction"]
 	for key: String in int_keys + px_keys:
 		if not raw.has(key):
 			errors.append("%s: missing '%s'" % [path, key])
 			return false
 		stats[key] = int(raw[key]) if key in int_keys else sub(raw[key])
-	for key: String in ["stand", "crouch", "air", "launched"]:
-		stats["hurt_" + key] = _box(raw["hurtboxes"][key])
+	for key: String in ["stand", "crouch", "air"]:
 		stats["push_" + key] = _box(raw["pushboxes"][key])
 	for id: String in raw["moves"]:
 		move_ids[id] = moves.size()
@@ -48,11 +54,34 @@ func load_fighter(path: String = "res://data/template_fighter.json") -> bool:
 	return errors.is_empty()
 
 
+func _load_frames() -> void:
+	var raw := _read(BOXES_PATH)
+	for frame: String in raw:
+		frame_ids[frame] = frame_names.size()
+		frame_names.append(frame)
+		var hurt := []
+		for box: Array in raw[frame]["hurt"]:
+			hurt.append(_box(box))
+		var hit := []
+		for box: Array in raw[frame]["hit"]:
+			hit.append(_box(box))
+		frame_hurt.append(hurt)
+		frame_hit.append(hit)
+
+
+func frame(frame_name: String) -> int:
+	if not frame_ids.has(frame_name):
+		errors.append("No sprite frame called '%s' in boxes.json" % frame_name)
+		return 0
+	return frame_ids[frame_name]
+
+
 func _load_move(id: String) -> Dictionary:
 	var path := "res://data/moves/%s.json" % id
 	var raw := _read(path)
 	var move := {"id": id, "cancel_names": raw.get("cancel_into", [])}
 	move["name"] = raw.get("name", id)
+	move["input"] = raw.get("input", "")
 	move["stance"] = raw.get("stance", "stand")
 	for key: String in ["startup", "active", "recovery", "damage", "chip", "hitstun", "blockstun", "hitstop"]:
 		move[key] = int(raw.get(key, 0))
@@ -66,14 +95,26 @@ func _load_move(id: String) -> Dictionary:
 	move["launches"] = launch.size() == 2
 	move["launch_x"] = sub(launch[0]) if launch.size() == 2 else 0
 	move["launch_y"] = sub(launch[1]) if launch.size() == 2 else 0
-	move["hitbox"] = _box(raw.get("hitbox", [0, 0, 0, 0]))
-	move["limb_box"] = _box(raw.get("limb_hurtbox", [0, 0, 0, 0]))
 	var slide: Array = raw.get("slide", [0, 0, 0])
 	move["slide_from"] = int(slide[0])
 	move["slide_to"] = int(slide[1])
 	move["slide_speed"] = sub(slide[2])
-	# Only used for drawing the grey placeholder arm or leg.
-	move["limb"] = raw.get("limb", [0, 60, 40, 60])
+	move["reach"] = sub(raw.get("reach", 0))
+	move["shoots"] = raw.has("ball")
+	if raw.has("ball"):
+		move["ball_speed"] = sub(raw["ball"]["speed"])
+		move["ball_box"] = _box(raw["ball"]["box"])
+		move["ball_start"] = _box(raw["ball"]["start"])
+	# One sprite frame for every tick of the move, spread evenly over each part.
+	var timeline: Array[int] = []
+	for part: String in ["startup", "active", "recovery"]:
+		var names: Array = raw.get("frames", {}).get(part, [])
+		if names.is_empty():
+			errors.append("%s: no frames for %s" % [path, part])
+			names = ["idle_0"]
+		for i: int in move[part]:
+			timeline.append(frame(names[i * names.size() / move[part]]))
+	move["timeline"] = timeline
 	return move
 
 

@@ -10,6 +10,7 @@ const LIGHT := 16
 const HEAVY := 32
 const KICK := 64
 const BLOCK := 128
+const TAUNT := 256
 
 
 ## Opposite directions cancel out, so a keyboard can't do what a stick can't.

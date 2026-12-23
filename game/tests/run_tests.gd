@@ -19,6 +19,7 @@ func _initialize() -> void:
 	data = FighterData.new()
 	check(data.load_fighter(), "fighter and move files load: %s" % [data.errors])
 	if failed == 0:
+		test_files_match()
 		test_every_move_hits()
 		test_frame_timing()
 		test_blocking()
@@ -28,6 +29,10 @@ func _initialize() -> void:
 		test_corner_and_sides()
 		test_rounds()
 		test_save_covers_everything()
+		test_running()
+		test_throws()
+		test_energy_balls()
+		test_training()
 		test_random_matches()
 	print("\n%d checks passed, %d failed" % [passed, failed])
 	quit(1 if failed > 0 else 0)
@@ -68,6 +73,26 @@ func play(sim: MatchSim, script: Array) -> Array:
 
 # --- Tests
 
+func test_files_match() -> void:
+	var sprites: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://art/mannequin/frames.json"))
+	var missing := []
+	for frame_name in data.frame_names:
+		if not sprites.has(frame_name):
+			missing.append(frame_name)
+	check(missing.is_empty() and sprites.size() == data.frame_names.size(), "all %d frames have a picture and hitboxes %s" % [sprites.size(), missing])
+	var silent := []
+	for move in data.moves:
+		var frame_id: int = move["timeline"][move["startup"]]
+		if data.frame_hit[frame_id].is_empty() and not move["shoots"] and not move["id"] in ["throw", "taunt"]:
+			silent.append(move["id"])
+	check(silent.is_empty(), "every attack has a red box when it hits %s" % [silent])
+	const Settings := preload("res://scripts/app/settings.gd")
+	Settings.set_key(0, 4, KEY_K)
+	check(Settings.keys[0][4] == KEY_K and Settings.keys[1][4] == KEY_F, "taking a key that is in use swaps the two")
+	Settings.reset_controls()
+	check(Settings.keys[0][4] == KEY_F and Settings.keys[1][4] == KEY_K, "controls can be reset")
+
+
 func test_every_move_hits() -> void:
 	var D := Bits.DOWN
 	var cases := {
@@ -75,11 +100,15 @@ func test_every_move_hits() -> void:
 		"Kick": [[Bits.KICK, 0, 1]], "Crouch Punch": [[D | Bits.LIGHT, 0, 1]],
 		"Uppercut": [[D | Bits.HEAVY, 0, 1]], "Sweep": [[D | Bits.KICK, 0, 1]],
 		"Jump Kick": [[Bits.UP, 0, 5], [0, 0, 20], [Bits.KICK, 0, 1]],
-		"Lunge Punch": [[D, 0, 3], [D | Bits.RIGHT, 0, 3], [Bits.RIGHT | Bits.HEAVY, 0, 1]],
+		"Charge": [[D, 0, 3], [D | Bits.RIGHT, 0, 3], [Bits.RIGHT | Bits.HEAVY, 0, 1]],
+		"Energy Ball": [[D, 0, 3], [D | Bits.RIGHT, 0, 3], [Bits.RIGHT | Bits.LIGHT, 0, 1]],
+		"Ground Slam": [[D, 0, 3], [D | Bits.LEFT, 0, 3], [Bits.LEFT | Bits.HEAVY, 0, 1]],
+		"Throw": [[Bits.LIGHT, 0, 2], [Bits.LIGHT | Bits.HEAVY, 0, 1]],
 	}
 	for wanted: String in cases:
 		var sim := new_fight(48)
 		var seen := play(sim, cases[wanted] + [[0, 0, 60]])
+		seen = seen.filter(func(e: Dictionary) -> bool: return e["type"] != "grab")
 		var good: bool = seen.size() == 1 and seen[0]["type"] == "hit" and seen[0]["move"] == wanted
 		var id: int = data.moves.find_custom(func(m: Dictionary) -> bool: return m["name"] == wanted)
 		good = good and sim.fighters[1].health == 1000 - data.moves[id]["damage"]
@@ -124,6 +153,18 @@ func test_blocking() -> void:
 	for case: Array in cases:
 		var seen := play(new_fight(48), case[1])
 		check(seen.size() == 1 and seen[0]["type"] == case[2], case[0])
+	var guard := new_fight(200)
+	var start := guard.fighters[0].x
+	play(guard, [[B | Bits.RIGHT, 0, 30]])
+	var forward := guard.fighters[0].x - start
+	play(guard, [[B | Bits.LEFT, 0, 60]])
+	check(forward == 30 * data.stats["walk_block"] and guard.fighters[0].x == start - forward,
+		"standing block can walk slowly both ways")
+	start = guard.fighters[0].x
+	play(guard, [[B | D | Bits.RIGHT, 0, 30]])
+	check(guard.fighters[0].x == start, "crouching block stays in place")
+	var walking := play(new_fight(70), [[Bits.KICK, B | Bits.LEFT, 1], [0, B | Bits.LEFT, 40]])
+	check(walking.size() == 1 and walking[0]["type"] == "block", "walking while blocking still blocks")
 	var sim := new_fight(60)
 	var ducked := play(sim, [[0, D, 5], [Bits.LIGHT, D, 1], [0, D, 30]])
 	check(ducked.is_empty(), "crouching ducks under a light punch")
@@ -134,14 +175,14 @@ func test_combo() -> void:
 	var seen := play(sim, [[Bits.LIGHT, 0, 1], [0, 0, 5], [Bits.HEAVY, 0, 1], [Bits.DOWN, 0, 4],
 		[Bits.DOWN | Bits.RIGHT, 0, 4], [Bits.RIGHT, 0, 4], [Bits.RIGHT | Bits.HEAVY, 0, 1], [0, 0, 60]])
 	var hits := seen.map(func(e: Dictionary) -> int: return e.get("combo", 0))
-	check(hits == [1, 2, 3], "light, heavy, lunge is a 3-hit combo: %s" % [hits])
+	check(hits == [1, 2, 3], "light, heavy, charge is a 3-hit combo: %s" % [hits])
 
 
 func test_motion_and_buffer() -> void:
 	# Player 2 faces left, so forward is left.
 	var sim := new_fight(100)
-	play(sim, [[0, Bits.DOWN, 3], [0, Bits.DOWN | Bits.LEFT, 3], [0, Bits.LEFT | Bits.LIGHT, 1]])
-	check(sim.fighters[1].move == data.move_ids["lunge_punch"], "the lunge motion is mirrored for player 2")
+	play(sim, [[0, Bits.DOWN, 3], [0, Bits.DOWN | Bits.LEFT, 3], [0, Bits.LEFT | Bits.HEAVY, 1]])
+	check(sim.fighters[1].move == data.move_ids["charge"], "the charge motion is mirrored for player 2")
 	sim = new_fight(300)
 	play(sim, [[Bits.LIGHT, 0, 1], [0, 0, 10], [Bits.KICK, 0, 1], [0, 0, 4]])
 	check(sim.fighters[0].move == data.move_ids["kick"], "a button pressed slightly early still comes out")
@@ -206,6 +247,74 @@ func test_rounds() -> void:
 	check(sim.round_winner == 0, "time up: more health wins")
 
 
+func test_running() -> void:
+	var R := Bits.RIGHT
+	var sim := new_fight(300)
+	play(sim, [[R, 0, 3], [0, 0, 3], [R, 0, 10]])
+	check(sim.fighters[0].state == S.RUN, "double-tap forward runs")
+	play(sim, [[R | Bits.KICK, 0, 1]])
+	check(sim.fighters[0].move == data.move_ids["kick"], "a run can go straight into an attack")
+	sim = new_fight(300)
+	play(sim, [[R, 0, 3], [0, 0, 20], [R, 0, 10]])
+	check(sim.fighters[0].state == S.WALK_F, "two slow taps only walk")
+
+
+func test_throws() -> void:
+	var both := Bits.LIGHT | Bits.HEAVY
+	var sim := new_fight(44)
+	var seen := play(sim, [[both, Bits.BLOCK, 1], [0, Bits.BLOCK, 80]])
+	check(sim.fighters[1].health == 880, "a throw beats blocking")
+	sim = new_fight(44)
+	seen = play(sim, [[both, 0, 1], [0, 0, 8], [0, both, 1], [0, 0, 60]])
+	check(seen.any(func(e: Dictionary) -> bool: return e["type"] == "escape") and sim.fighters[1].health == 1000,
+		"pressing throw in time breaks free")
+	sim = new_fight(44)
+	seen = play(sim, [[both, both, 1], [0, 0, 60]])
+	check(seen.size() == 1 and seen[0]["type"] == "escape", "two throws at once cancel out")
+	sim = new_fight(44)
+	play(sim, [[both, Bits.UP, 1], [0, Bits.UP, 60]])
+	check(sim.fighters[1].health == 1000, "jumping avoids a throw")
+	sim = new_fight(44)
+	sim.fighters[1].health = 100
+	play(sim, [[both, 0, 1], [0, 0, 120]])
+	check(sim.round_winner == 0 and sim.fighters[1].state == S.KO, "a throw can win the round")
+
+
+func test_energy_balls() -> void:
+	var D := Bits.DOWN
+	var R := Bits.RIGHT
+	var L := Bits.LEFT
+	var shoot := [[D, 0, 3], [D | R, 0, 3], [R | Bits.LIGHT, 0, 1]]
+	var sim := new_fight(300)
+	play(sim, shoot + [[0, 0, 120]])
+	check(sim.fighters[1].health == 930 and sim.fighters[0].ball_on == 0, "an energy ball hits from far away")
+	sim = new_fight(300)
+	play(sim, shoot + [[0, Bits.BLOCK, 120]])
+	check(sim.fighters[1].health == 988, "blocking it takes only chip damage")
+	sim = new_fight(300)
+	play(sim, shoot + [[0, 0, 44], [0, Bits.UP, 1], [0, 0, 90]])
+	check(sim.fighters[1].health == 1000, "it can be jumped over")
+	sim = new_fight(300)
+	var seen := play(sim, [[D, D, 3], [D | R, D | L, 3], [R | Bits.LIGHT, L | Bits.LIGHT, 1], [0, 0, 120]])
+	check(seen.size() == 1 and seen[0]["type"] == "clash", "two energy balls destroy each other")
+	sim = new_fight(400)
+	play(sim, shoot + [[0, 0, 40]] + shoot + [[0, 0, 2]])
+	check(sim.fighters[0].move != data.move_ids["energy_ball"], "only one energy ball at a time")
+
+
+func test_training() -> void:
+	var sim := MatchSim.new(data, true)
+	while sim.phase == MatchSim.Phase.INTRO:
+		sim.tick(0, 0)
+	sim.fighters[0].x = -24 * PX
+	sim.fighters[1].x = 24 * PX
+	sim.fighters[1].health = 50
+	play(sim, [[Bits.KICK, 0, 1], [0, 0, 20]])
+	check(sim.fighters[1].health == 1 and sim.phase == MatchSim.Phase.FIGHT, "training: nobody is knocked out")
+	play(sim, [[0, 0, 200]])
+	check(sim.fighters[1].health == 1000 and sim.time_left == 99 * 60, "training: health comes back, no timer")
+
+
 ## If someone adds a new variable but forgets to save it, this fails.
 func test_save_covers_everything() -> void:
 	var fighter := Fighter.new(data)
@@ -220,7 +329,7 @@ func test_save_covers_everything() -> void:
 	for property in fighter.get_property_list():
 		if property["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE and property["type"] == TYPE_INT:
 			complete = complete and other.get(property["name"]) == fighter.get(property["name"])
-	check(complete and ints > 20, "every fighter value is saved (%d values)" % ints)
+	check(complete and ints >= 30, "every fighter value is saved (%d values)" % ints)
 
 
 ## Two random players mash buttons through whole matches. Checks replays,
@@ -241,10 +350,22 @@ func test_random_matches() -> void:
 		var replay := Replay.new()
 		var bits := [0, 0]
 		var stuck := [0, 0]
+		var planned := [[], []]
 		while sim.phase != MatchSim.Phase.MATCH_END and replay.size() < 40000:
 			for p in 2:
-				if rng.randi() % 7 == 0:
-					bits[p] = rng.randi() & 255
+				if not planned[p].is_empty():
+					bits[p] = planned[p].pop_front()
+				elif rng.randi() % 90 == 0:
+					# Roll a special move.
+					var ahead := Bits.RIGHT if sim.fighters[p].facing > 0 else Bits.LEFT
+					if rng.randi() % 3 == 0:
+						ahead ^= Bits.LEFT | Bits.RIGHT
+					var button := Bits.LIGHT if rng.randi() % 2 == 0 else Bits.HEAVY
+					planned[p] = [Bits.DOWN, Bits.DOWN, Bits.DOWN | ahead, Bits.DOWN | ahead, ahead, ahead | button]
+				elif rng.randi() % 7 == 0:
+					bits[p] = rng.randi() & 511
+					if rng.randi() % 4 != 0:
+						bits[p] &= ~Bits.TAUNT
 					if rng.randi() % 3 != 0:
 						bits[p] &= ~Bits.BLOCK
 					# Walk towards the other fighter most of the time.
@@ -264,6 +385,7 @@ func test_random_matches() -> void:
 				stuck[p] = 0 if f.state <= S.BLOCK or f.state >= S.KO else stuck[p] + 1
 				sane = sane and absi(f.x) <= MatchSim.WALL and f.y >= 0 and f.y < 260 * PX
 				sane = sane and f.health >= 0 and f.health <= 1000 and stuck[p] < 900
+			sane = sane and (sim.fighters[0].state == S.THROWING) == (sim.fighters[1].state == S.HELD or sim.fighters[0].state_frame > Fighter.THROW_HOLD and sim.fighters[0].state == S.THROWING)
 			sane = sane and absi(sim.fighters[0].x - sim.fighters[1].x) <= MatchSim.MAX_APART
 		if sim.phase == MatchSim.Phase.MATCH_END:
 			finished += 1
@@ -273,7 +395,7 @@ func test_random_matches() -> void:
 	check(rewind_ok, "rewinding 10 ticks and replaying them gives the same match")
 	check(sane, "nobody leaves the stage or gets stuck")
 	check(finished == 12, "all 12 matches reached a winner")
-	check(used.size() == data.moves.size(), "all %d moves were used" % data.moves.size())
+	check(used.size() == data.moves.size() - 1, "every attack landed at least once (%d)" % used.size())
 	check(longest_combo <= 8, "no endless combos (longest was %d hits)" % longest_combo)
 	print("        speed: %.3f ms per tick" % ((Time.get_ticks_msec() - began) / (ticks * 2.0)))
 

@@ -6,6 +6,7 @@
 	"active": 4,
 	"recovery": 14,
 	"damage": 70,
+	"chip": 0,
 	"hitstun": 19,
 	"blockstun": 13,
 	"hitstop": 8,
@@ -13,7 +14,5 @@
 	"push_block": 5.0,
 	"level": "mid",
 	"cancel_into": [],
-	"hitbox": [12, 40, 64, 18],
-	"limb_hurtbox": [14, 38, 54, 20],
-	"limb": [2, 46, 70, 50]
+	"frames": {"startup": ["kick_0", "kick_1"], "active": ["kick_2"], "recovery": ["kick_3", "kick_0"]}
 }

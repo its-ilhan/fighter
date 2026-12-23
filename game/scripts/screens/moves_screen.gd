@@ -1,0 +1,64 @@
+extends "res://scripts/screens/screen.gd"
+## Every move and how to do it, with the mannequin showing the chosen one.
+
+const FighterData := preload("res://scripts/core/fighter_data.gd")
+const TIPS := {
+	"light_punch": "QUICK. COMBOS INTO ALMOST ANYTHING", "heavy_punch": "SLOWER, HURTS MORE",
+	"kick": "GOOD REACH", "crouch_punch": "QUICK, FROM A CROUCH", "uppercut": "HITS JUMPING OPPONENTS",
+	"sweep": "MUST BE BLOCKED CROUCHING", "jump_kick": "MUST BE BLOCKED STANDING",
+	"charge": "RUSHES FORWARD AND KNOCKS DOWN", "ground_slam": "SLOW. MUST BE BLOCKED CROUCHING",
+	"energy_ball": "HITS FROM FAR AWAY. ONE AT A TIME", "throw": "BEATS BLOCKING. PRESS IT TOO TO ESCAPE",
+	"taunt": "JUST FOR SHOW",
+}
+
+var data := FighterData.new()
+var index := 0
+var play_clock := 0
+
+
+func _ready() -> void:
+	data.load_fighter()
+
+
+func on_action(action: String, _player: int) -> void:
+	if action in ["up", "down"]:
+		index = posmod(index + (1 if action == "down" else -1), data.moves.size())
+		play_clock = 0
+		Sound.play("move")
+	elif action in ["back", "ok", "start"]:
+		Sound.play("back")
+		app.pop()
+
+
+func _physics_process(delta: float) -> void:
+	super(delta)
+	play_clock += 1
+
+
+func _draw() -> void:
+	Ui.backdrop(self)
+	Ui.center(self, "MOVES", 36, Ui.GOLD, 24)
+	for i in data.moves.size():
+		var y := 66 + i * 17
+		var color := Ui.GOLD if i == index else Ui.CREAM
+		if i == index:
+			draw_rect(Rect2(20, y - 12, 410, 16), Color(Ui.GOLD, 0.16))
+		Ui.text(self, data.moves[i]["name"].to_upper(), Vector2(28, y), color)
+		Ui.text(self, _short(data.moves[i]["input"]), Vector2(148, y), color if i == index else Ui.GREY)
+	Ui.panel(self, Rect2(444, 52, 176, 210))
+	var move: Dictionary = data.moves[index]
+	var timeline: Array = move["timeline"]
+	# Half speed, with a pause, so it is easy to see.
+	var t := play_clock / 2 % (timeline.size() + 25)
+	var frame: String = data.frame_names[timeline[t]] if t < timeline.size() else "idle_0"
+	FighterSkin.mannequin().draw(self, frame, Vector2(514, 246), 1, Ui.COLOURS[0], Color.WHITE, 1.4)
+	if move["damage"] > 0:
+		Ui.text(self, "DAMAGE %d" % move["damage"], Vector2(454, 70), Ui.GREY)
+	Ui.center(self, TIPS.get(move["id"], ""), 284, Ui.GREEN)
+	Ui.center(self, "COMBO: LIGHT, THEN HEAVY, THEN CHARGE", 304, Ui.CREAM)
+	Ui.center(self, "DOUBLE-TAP FORWARD TO RUN", 318, Ui.CREAM)
+	Ui.center(self, "UP / DOWN: LOOK    ESC: BACK", 346, Ui.GREY)
+
+
+func _short(how: String) -> String:
+	return how.replace("down, down-forward, forward", "DOWN TO FORWARD").replace("down, down-back, back", "DOWN TO BACK").to_upper()

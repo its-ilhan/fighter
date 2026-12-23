@@ -5,8 +5,9 @@ extends RefCounted
 const MatchSim := preload("res://scripts/core/match_sim.gd")
 const FighterData := preload("res://scripts/core/fighter_data.gd")
 
-var inputs_1 := PackedByteArray()
-var inputs_2 := PackedByteArray()
+var training := false
+var inputs_1 := PackedInt32Array()
+var inputs_2 := PackedInt32Array()
 var checksums := PackedInt64Array()
 
 
@@ -23,7 +24,7 @@ func size() -> int:
 ## Runs the whole recording again. Returns the first tick that differs, or -1 if
 ## every tick is identical.
 func find_mismatch(data: FighterData) -> int:
-	var sim := MatchSim.new(data)
+	var sim := MatchSim.new(data, training)
 	for i in size():
 		sim.tick(inputs_1[i], inputs_2[i])
 		if sim.checksum() != checksums[i]:

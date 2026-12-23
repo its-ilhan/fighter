@@ -1,0 +1,44 @@
+extends "res://scripts/screens/screen.gd"
+## The short "versus" page before a match.
+
+const LENGTH := 110
+
+var config := {}
+
+
+func _ready() -> void:
+	Sound.play("bell")
+
+
+func on_action(action: String, _player: int) -> void:
+	if action in ["ok", "start"] and clock > 15:
+		clock = LENGTH
+
+
+func _physics_process(delta: float) -> void:
+	super(delta)
+	if clock >= LENGTH:
+		app.start_match(config)
+
+
+func _draw() -> void:
+	draw_rect(Rect2(0, 0, 640, 360), Ui.NIGHT)
+	var slide := clampf(clock / 16.0, 0, 1)
+	slide = 1.0 - (1.0 - slide) * (1.0 - slide)
+	var names: Array = app.names_for(config)
+	var skin := FighterSkin.mannequin()
+	for player in 2:
+		var color: Color = Ui.COLOURS[config["colours"][player]]
+		var side := -1 if player == 0 else 1
+		var shift := side * (1.0 - slide) * 330
+		var points := PackedVector2Array([Vector2(0, 50), Vector2(350, 50), Vector2(290, 310), Vector2(0, 310)])
+		if player == 1:
+			points = PackedVector2Array([Vector2(354, 50), Vector2(640, 50), Vector2(640, 310), Vector2(294, 310)])
+		for i in points.size():
+			points[i].x += shift
+		draw_colored_polygon(points, color.darkened(0.62))
+		var middle := (150.0 if player == 0 else 490.0) + shift
+		skin.draw(self, "charge_0" if player == 0 else "block_high", Vector2(middle, 296), -side, color, Color.WHITE, 2.0)
+		Ui.center(self, names[player], 336 if player == 0 else 34, color, 16, middle)
+	if slide >= 1.0:
+		Ui.center(self, "VS", 200, Ui.GOLD, 48)
