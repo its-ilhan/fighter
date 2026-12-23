@@ -7,6 +7,8 @@ const Fighter := preload("res://scripts/core/fighter.gd")
 const FighterData := preload("res://scripts/core/fighter_data.gd")
 const Replay := preload("res://scripts/core/replay.gd")
 const Bits := preload("res://scripts/core/input_bits.gd")
+const AvatarStore := preload("res://scripts/avatars/avatar_store.gd")
+const FighterSkin := preload("res://scripts/view/fighter_skin.gd")
 const S := Fighter.State
 const PX := 256
 
@@ -34,6 +36,7 @@ func _initialize() -> void:
 		test_energy_balls()
 		test_training()
 		test_random_matches()
+		test_saved_fighters()
 	print("\n%d checks passed, %d failed" % [passed, failed])
 	quit(1 if failed > 0 else 0)
 
@@ -74,7 +77,7 @@ func play(sim: MatchSim, script: Array) -> Array:
 # --- Tests
 
 func test_files_match() -> void:
-	var sprites: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://art/mannequin/frames.json"))
+	var sprites: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://art/mannequin/frames.json"))["frames"]
 	var missing := []
 	for frame_name in data.frame_names:
 		if not sprites.has(frame_name):
@@ -411,3 +414,24 @@ func _rewind_matches(sim: MatchSim, bits: Array) -> bool:
 	var second := sim.checksum()
 	sim.restore(saved)
 	return first == second and sim.save() == saved
+
+
+## Saves, renames and deletes a fighter, using the mannequin's own pictures.
+func test_saved_fighters() -> void:
+	var before := AvatarStore.ids()
+	var from := ProjectSettings.globalize_path("user://avatars_test")
+	DirAccess.make_dir_recursive_absolute(from)
+	for file in ["body.png", "frames.json"]:
+		DirAccess.copy_absolute(ProjectSettings.globalize_path("res://art/mannequin/" + file), from.path_join(file))
+	var id := AvatarStore.add(from, "TESTER")
+	check(id != "" and AvatarStore.ids().size() == before.size() + 1, "a new fighter is saved")
+	check(AvatarStore.name_of(id) == "TESTER", "and has its name")
+	check(AvatarStore.skin(id) != FighterSkin.mannequin() and AvatarStore.skin(id).frames.size() == FighterSkin.mannequin().frames.size(),
+		"its pictures load, with every frame")
+	AvatarStore.rename(id, AvatarStore.clean_name("new <name> 123456"))
+	check(AvatarStore.name_of(id) == "NEW NAME 1", "renaming keeps ten letters the font has")
+	AvatarStore.delete("../" + id)
+	check(AvatarStore.exists(id), "only its own folder can be deleted")
+	AvatarStore.delete(id)
+	check(not AvatarStore.exists(id) and AvatarStore.ids() == before, "a deleted fighter is gone")
+	check(AvatarStore.skin(id) == FighterSkin.mannequin(), "the mannequin stands in for a missing fighter")

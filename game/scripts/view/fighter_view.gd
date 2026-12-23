@@ -9,7 +9,12 @@ const SUB := 256.0
 var fighter: Fighter
 var skin: FighterSkin
 var tint := Color.RED
+var base_light := Color.WHITE
 var clock := 0
+
+
+func _ready() -> void:
+	FighterSkin.sharpen(self)
 
 
 func _process(_delta: float) -> void:
@@ -21,7 +26,7 @@ func _draw() -> void:
 		return
 	clock += 1
 	var at := Vector2(roundi(fighter.x / SUB), -roundi(fighter.y / SUB))
-	var light := Color.WHITE
+	var light := base_light
 	if fighter.hitstop > 0:
 		if fighter.state == S.HITSTUN or fighter.state == S.LAUNCHED:
 			light = Color(1.7, 1.5, 1.5)

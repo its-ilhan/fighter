@@ -27,6 +27,7 @@ static var full_screen := false
 static var window_scale := 0  # 0 = as big as fits
 static var vsync := true
 static var show_moves := true  # the list of keys under the fight
+static var fighters: Array = ["", ""]  # who each player used last, "" is the mannequin
 
 
 static func load_file() -> void:
@@ -40,6 +41,7 @@ static func load_file() -> void:
 	vsync = bool(file.get_value("screen", "vsync", vsync))
 	show_moves = bool(file.get_value("screen", "show_moves", show_moves))
 	for player in 2:
+		fighters[player] = str(file.get_value("fighters", "player_%d" % (player + 1), ""))
 		keys[player] = _read_list(file, "keys_%d" % (player + 1), DEFAULT_KEYS[player])
 		buttons[player] = _read_list(file, "buttons_%d" % (player + 1), DEFAULT_BUTTONS)
 
@@ -60,6 +62,7 @@ static func save_file() -> void:
 	file.set_value("screen", "vsync", vsync)
 	file.set_value("screen", "show_moves", show_moves)
 	for player in 2:
+		file.set_value("fighters", "player_%d" % (player + 1), fighters[player])
 		for i in ACTIONS.size():
 			file.set_value("keys_%d" % (player + 1), ACTIONS[i], keys[player][i])
 			file.set_value("buttons_%d" % (player + 1), ACTIONS[i], buttons[player][i])

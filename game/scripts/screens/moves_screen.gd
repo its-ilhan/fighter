@@ -1,6 +1,7 @@
 extends "res://scripts/screens/screen.gd"
-## Every move and how to do it, with the mannequin showing the chosen one.
+## Every move and how to do it, with your last fighter showing the chosen one.
 
+const AvatarStore := preload("res://scripts/avatars/avatar_store.gd")
 const FighterData := preload("res://scripts/core/fighter_data.gd")
 const TIPS := {
 	"light_punch": "QUICK. COMBOS INTO ALMOST ANYTHING", "heavy_punch": "SLOWER, HURTS MORE",
@@ -51,7 +52,7 @@ func _draw() -> void:
 	# Half speed, with a pause, so it is easy to see.
 	var t := play_clock / 2 % (timeline.size() + 25)
 	var frame: String = data.frame_names[timeline[t]] if t < timeline.size() else "idle_0"
-	FighterSkin.mannequin().draw(self, frame, Vector2(514, 246), 1, Ui.COLOURS[0], Color.WHITE, 1.4)
+	AvatarStore.skin(Settings.fighters[0]).draw(self, frame, Vector2(514, 246), 1, Ui.COLOURS[0], Color.WHITE, 1.4)
 	if move["damage"] > 0:
 		Ui.text(self, "DAMAGE %d" % move["damage"], Vector2(454, 70), Ui.GREY)
 	Ui.center(self, TIPS.get(move["id"], ""), 284, Ui.GREEN)

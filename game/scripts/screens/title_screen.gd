@@ -2,10 +2,11 @@ extends "res://scripts/screens/menu_screen.gd"
 ## The first page: choose how to play.
 
 const Cpu := preload("res://scripts/cpu/cpu_player.gd")
+const AvatarStore := preload("res://scripts/avatars/avatar_store.gd")
 
 
 func _ready() -> void:
-	list_top = 158
+	list_top = 150
 	row_width = 180
 	_main_list()
 
@@ -16,6 +17,7 @@ func _main_list(at := 0) -> void:
 		{"label": "2 PLAYERS", "go": func() -> void: app.start_select({"mode": "versus"})},
 		{"label": "VS COMPUTER", "go": _level_list},
 		{"label": "TRAINING", "go": func() -> void: app.start_select({"mode": "training"})},
+		{"label": "FIGHTERS", "go": func() -> void: app.open("fighters")},
 		{"label": "MOVES", "go": func() -> void: app.push("moves")},
 		{"label": "SETTINGS", "go": func() -> void: app.push("settings")},
 		{"label": "QUIT", "go": func() -> void: app.quit()},
@@ -38,11 +40,12 @@ func go_back() -> void:
 
 func _draw() -> void:
 	Ui.backdrop(self, 300)
-	var skin := FighterSkin.mannequin()
 	draw_rect(Rect2(70, 299, 100, 5), Color(0, 0, 0, 0.35))
 	draw_rect(Rect2(470, 299, 100, 5), Color(0, 0, 0, 0.35))
-	skin.draw(self, idle_frame(), Vector2(116, 302), 1, Ui.COLOURS[0], Color.WHITE, 2.0)
-	skin.draw(self, idle_frame(16), Vector2(524, 302), -1, Ui.COLOURS[1], Color.WHITE, 2.0)
+	var config := {"fighters": Settings.fighters}
+	for player in 2:
+		AvatarStore.skin(Settings.fighters[player]).draw(self, idle_frame(player * 16), Vector2(116 if player == 0 else 524, 302),
+			1 if player == 0 else -1, Ui.COLOURS[player], app.light_for(config, player), 2.0)
 	Ui.center(self, "FIGHTER", 96, Ui.GOLD, 48)
 	Ui.center(self, "CHOOSE A LEVEL" if items.size() == 4 else "ONE ON ONE", 126, Ui.CREAM)
 	draw_items()

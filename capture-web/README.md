@@ -1,1 +1,1 @@
-The phone camera page. Built in Step 3.
+The page the phone opens, sent by backend/server.py.

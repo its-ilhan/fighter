@@ -1,0 +1,100 @@
+extends Node
+## Starts the Python photo helper (backend/server.py) and talks to it. It runs only
+## while the "New fighter" page is open, and closes by itself if the game stops.
+
+const AvatarStore := preload("res://scripts/avatars/avatar_store.gd")
+const NEW_FOLDER := "user://avatars_new"
+const START_SECONDS := 25.0
+
+enum Setup { READY, NOT_INSTALLED, NO_PROJECT }
+
+var pid := -1
+var port := 0
+var key := ""
+
+
+static func root() -> String:
+	return ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
+
+
+static func python() -> String:
+	if OS.get_name() == "Windows":
+		return root().path_join("pipeline/.venv/Scripts/pythonw.exe")   # pythonw opens no black window
+	return root().path_join("pipeline/.venv/bin/python")
+
+
+static func check() -> Setup:
+	if not FileAccess.file_exists(root().path_join("backend/server.py")):
+		return Setup.NO_PROJECT
+	if not FileAccess.file_exists(python()) or not FileAccess.file_exists(root().path_join("pipeline/models/silueta.onnx")):
+		return Setup.NOT_INSTALLED
+	return Setup.READY
+
+
+## Starts the helper. Returns false if it doesn't answer in time.
+func start(local_only: bool) -> bool:
+	key = Crypto.new().generate_random_bytes(16).hex_encode()
+	var out := ProjectSettings.globalize_path(NEW_FOLDER)
+	DirAccess.make_dir_recursive_absolute(out)
+	for folder in DirAccess.get_directories_at(NEW_FOLDER):
+		AvatarStore.remove_folder(NEW_FOLDER.path_join(folder))
+	var words := [root().path_join("backend/server.py"), "--out", out, "--key", key]
+	if local_only:
+		words.append("--local")
+	pid = OS.create_process(python(), words)
+	if pid < 0:
+		return false
+	var note := NEW_FOLDER.path_join("port_%s.txt" % key.left(8))
+	var give_up := Time.get_ticks_msec() + START_SECONDS * 1000
+	while Time.get_ticks_msec() < give_up:
+		await get_tree().create_timer(0.1).timeout
+		var text := FileAccess.get_file_as_string(note) if FileAccess.file_exists(note) else ""
+		if text.is_valid_int():
+			port = text.to_int()
+			return true
+	return false
+
+
+## Sends one request. The answer holds "status" (0 = no answer), "data" for JSON
+## and "bytes" for pictures.
+func ask(path: String, body: Variant = null, seconds := 10.0) -> Dictionary:
+	var request := HTTPRequest.new()
+	request.timeout = seconds
+	add_child(request)
+	var method := HTTPClient.METHOD_GET if body == null else HTTPClient.METHOD_POST
+	var sent := request.request("http://127.0.0.1:%d/game/%s" % [port, path], ["X-Key: " + key], method,
+		"" if body == null else JSON.stringify(body))
+	if sent != OK:
+		request.queue_free()
+		return {"status": 0, "data": {}, "bytes": PackedByteArray()}
+	var reply: Array = await request.request_completed
+	request.queue_free()
+	var bytes: PackedByteArray = reply[3]
+	var data: Variant = {}
+	if not path.ends_with(".jpg"):
+		data = JSON.parse_string(bytes.get_string_from_utf8())
+	return {"status": reply[1], "data": data if data is Dictionary else {}, "bytes": bytes}
+
+
+## Asks the helper to stop, without waiting for it.
+func close() -> void:
+	if port > 0:
+		var client := HTTPClient.new()
+		client.connect_to_host("127.0.0.1", port)
+		var give_up := Time.get_ticks_msec() + 300
+		while client.get_status() in [HTTPClient.STATUS_CONNECTING, HTTPClient.STATUS_RESOLVING] and Time.get_ticks_msec() < give_up:
+			client.poll()
+			OS.delay_msec(2)
+		if client.get_status() == HTTPClient.STATUS_CONNECTED:
+			client.request(HTTPClient.METHOD_POST, "/game/quit", ["X-Key: " + key, "Content-Length: 0"])
+			while client.get_status() == HTTPClient.STATUS_REQUESTING and Time.get_ticks_msec() < give_up:
+				client.poll()
+				OS.delay_msec(2)
+	elif pid > 0:
+		OS.kill(pid)
+	port = 0
+	pid = -1
+
+
+func _exit_tree() -> void:
+	close()

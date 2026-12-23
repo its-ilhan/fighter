@@ -13,6 +13,7 @@ var clock := 0     # ticks since the screen opened
 func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	FighterSkin.sharpen(self)
 
 
 func _physics_process(_delta: float) -> void:

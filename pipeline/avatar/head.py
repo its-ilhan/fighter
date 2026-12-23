@@ -1,0 +1,437 @@
+"""Step 3 of an avatar: draw the head from its looks, turned to any side and with any
+expression. Everything is drawn fresh with clean shapes, nothing is copied."""
+import cv2
+import numpy as np
+
+from . import colour
+from .ink import BASE, DEEP, LIT, SHADE, SHINE, spline, tones
+from .looks import ANGLES, BROW, EYE, LIPS, SKULL
+
+JAW_NEAR = [132, 58, 172, 136, 150, 149, 176, 148, 152]
+JAW_FAR = [152, 377, 400, 378, 379, 365, 397, 288, 361, 323, 454, 356]
+
+
+class Pen:
+    """Turns points on the head (face widths, 3D) into points on the canvas."""
+
+    def __init__(self, at, up, size, yaw):
+        self.at, self.size = np.asarray(at, float), size
+        up = np.asarray(up, float)
+        self.up = up / np.linalg.norm(up)
+        self.right = np.array([-self.up[1], self.up[0]])      # towards the face
+        self.c, self.s = np.cos(np.radians(yaw)), np.sin(np.radians(yaw))
+
+    def flat(self, p):
+        """3D to the plane of the picture, still in face widths."""
+        p = np.atleast_2d(np.asarray(p, float))
+        return np.stack([p[:, 0] * self.c + p[:, 2] * self.s, p[:, 1]], axis=1)
+
+    def put(self, xy):
+        xy = np.atleast_2d(np.asarray(xy, float))
+        return self.at + (xy[:, :1] * self.right - xy[:, 1:2] * self.up) * self.size
+
+    def __call__(self, p):
+        return self.put(self.flat(p))
+
+
+def on_skull(x, y, grow=1.0):
+    """The depth of a point on the front of the skull."""
+    inside = 1 - (x / (SKULL["wide"] * grow)) ** 2 - ((y - SKULL["y"]) / (SKULL["tall"] * grow)) ** 2
+    return SKULL["z"] + SKULL["deep"] * grow * np.sqrt(np.maximum(inside, 0))
+
+
+def skull_outline(looks, pen, grow=0.0):
+    """The outline of hair around the turned skull, as angle and distance."""
+    wide = np.hypot(SKULL["wide"] * pen.c, SKULL["deep"] * pen.s)
+    middle = np.array([SKULL["z"] * pen.s, SKULL["y"]])
+    base = 1 / np.hypot(np.sin(ANGLES) / wide, np.cos(ANGLES) / SKULL["tall"])
+    thick = looks.hair_thick.copy()
+    # The back of the head is out of sight in the photo: like the side, but calmer.
+    back = (ANGLES < np.radians(-35)) & (ANGLES > np.radians(-150))
+    calm = np.median(thick[(ANGLES < np.radians(-20)) & (ANGLES > np.radians(-90))])
+    weight = pen.s
+    thick[back] = thick[back] * (1 - 0.6 * weight) + calm * 0.6 * weight
+    r = base * (1 + thick + grow)
+    return middle + np.stack([np.sin(ANGLES) * r, -np.cos(ANGLES) * r], axis=1)
+
+
+def scaled(points, middle, x, y):
+    return (points - middle) * (x, y) + middle
+
+
+def draw_head(canvas, looks, ramps, at, up, size, yaw, mood="calm", unit=6.0, bare=False):
+    """Draws the head with its chin near "at". size is the width of the face in canvas
+    pixels, unit how many canvas pixels make one line width."""
+    face = looks.face
+    pen = Pen(at, up, size, yaw)
+    # "at" is the chin, so move the middle of the face up.
+    pen.at = pen.at + pen.up * face[152, 1] * size
+    skin, hair, line = ramps["skin"], ramps["hair"], unit * 0.5
+    flat = pen.flat(face)
+    everything = np.zeros(canvas.shape, bool)
+
+    # --- Hair behind the face
+    if looks.hair:
+        shape = skull_outline(looks, pen)
+        middle_x = SKULL["z"] * pen.s
+        # From the back of the head, over the top, to the far temple.
+        angle = np.arctan2(shape[:, 0] - middle_x, SKULL["y"] - shape[:, 1])
+        order = np.argsort(angle)
+        shape, angle = shape[order], angle[order]
+        over = shape[(angle > np.radians(-118)) & (angle < np.radians(100))]
+        edge = far_side(flat)
+        limit = np.interp(over[:, 1], edge[:, 1], edge[:, 0]) + 0.045
+        blend = np.clip((over[:, 1] + 0.62) / 0.30, 0, 1)
+        tight = np.minimum(over[:, 0], limit)
+        over[:, 0] = np.where(over[:, 0] > 0, over[:, 0] * (1 - blend) + tight * blend, over[:, 0])
+        over = over[~((over[:, 0] > 0) & (over[:, 1] > -0.14))]
+        back = over[0]
+        ear = pen.flat([[-0.545, 0.02, -0.10]])[0]
+        nape = [[ear[0] + 0.05, 0.10], [ear[0] + 0.02, 0.34], [ear[0] - 0.10, 0.43], [back[0] * 0.55 + (ear[0] - 0.1) * 0.45, 0.36],
+                [back[0] * 0.9 + ear[0] * 0.1, (back[1] + 0.36) * 0.52]]
+        outline = np.vstack([over, [[edge[np.abs(edge[:, 1] + 0.12).argmin(), 0] - 0.05, -0.10]], nape])
+        hair_mask = canvas.fill(spline(pen.put(outline), steps=5))
+        if looks.hair_long:
+            hair_mask |= long_hair(canvas, looks, pen)
+    else:
+        hair_mask = np.zeros(canvas.shape, bool)
+
+    # --- The skin: hairline, temple, ear side, jaw, far cheek
+    line3 = np.array([[x, y, max(on_skull(x, y), 0.28)] for x, y in looks.hairline]) if looks.hair else None
+    far = flat[JAW_FAR]
+    far_edge = far_side(flat)
+    ear_x, ear_y = pen.flat([[-0.545, 0.02, -0.10]])[0]
+    jaw = flat[JAW_NEAR]
+    # A clear corner in the jaw, which smoothing would take away.
+    jaw = jaw + np.array([[-0.02, 0.0], [-0.035, 0.012], [-0.035, 0.03], [-0.02, 0.03]] + [[0.0, 0.015]] * (len(jaw) - 4))
+    if line3 is not None:
+        top = pen.flat(line3)
+        # Only the part of the hairline that is in front of the far edge.
+        burn = pen.flat([[-0.50, looks.hairline[0, 1] + 0.06, 0.30], [-0.525, -0.16, 0.14], [-0.53, -0.02, 0.04]])
+        near_top = np.vstack([burn[::-1], top])
+    else:
+        crown = skull_outline_bald(pen)
+        near_top = crown
+    skin_points = np.vstack([near_top, far_edge, jaw[::-1], [[ear_x + 0.02, ear_y + 0.20]]])
+    skin_mask = canvas.fill(pen.put(smooth(skin_points)))
+    neck_patch = canvas.fill(spline(pen.put([[ear_x - 0.10, ear_y - 0.02], [ear_x + 0.12, ear_y], [ear_x + 0.16, ear_y + 0.34],
+                                             [ear_x - 0.02, ear_y + 0.30]])))
+    ear = canvas.fill(spline(pen.put(np.array([[-0.075, -0.09], [-0.02, -0.135], [0.045, -0.10], [0.06, 0.02], [0.035, 0.12],
+                                               [-0.01, 0.165], [-0.05, 0.10], [-0.085, 0.0]]) * (1.05, 1.05) + (ear_x, ear_y + 0.01))))
+    if looks.covered:
+        # A scarf goes around the face and down over the neck.
+        x = far_edge[:, 0].max()
+        wrap = canvas.fill(spline(pen.put([[ear_x - 0.16, -0.25], [ear_x - 0.20, 0.25], [ear_x - 0.16, 0.72], [ear_x + 0.16, 1.02], [x * 0.75, 1.04], [x + 0.10, 0.84],
+                                           [x + 0.05, 0.40], [x + 0.06, 0.0], [x + 0.04, -0.30]])))
+        hair_mask |= wrap
+        ear = neck_patch = np.zeros(canvas.shape, bool)
+    everything = hair_mask | skin_mask | neck_patch | ear
+    canvas.outline(everything, unit)
+
+    # Hair first, then the skin over it.
+    if looks.hair:
+        canvas.paint(hair_mask, hair, hair_tones(canvas, looks, pen, hair_mask, unit))
+    round_by = size * 0.46
+    light = canvas.light(skin_mask | neck_patch | (hair_mask & ~skin_mask), round_by)
+    level = np.full(canvas.shape, BASE, np.int8)
+    level[light < 0.40] = SHADE
+    if looks.covered:
+        fold = canvas.stroke(pen.put(spline([[ear_x - 0.05, 0.55], [ear_x + 0.22, 0.80], [far_edge[:, 0].max() * 0.8, 0.86]], closed=False)), unit * 0.9) & hair_mask
+        canvas.paint(fold, hair, DEEP)
+    canvas.paint(neck_patch & ~skin_mask, skin, SHADE)
+    canvas.paint(skin_mask, skin, level)
+    shade_face(canvas, looks, ramps, pen, flat, skin_mask, unit)
+    if looks.covered:
+        return finish(canvas, looks, ramps, pen, flat, mood, unit, everything, skin_mask)
+    # Ear
+    canvas.paint(ear, skin, BASE)
+    inner = canvas.fill(spline(pen.put(np.array([[-0.04, -0.06], [0.015, -0.085], [0.035, 0.0], [0.0, 0.085], [-0.035, 0.03]]) + (ear_x, ear_y + 0.01))))
+    canvas.paint(inner, skin, SHADE)
+    rim = canvas.stroke(pen.put(spline(np.array([[0.045, -0.10], [-0.02, -0.135], [-0.078, -0.07], [-0.075, 0.03], [-0.035, 0.13]]) + (ear_x, ear_y + 0.01), closed=False)), unit * 0.55)
+    canvas.paint(rim & ~hair_mask | (rim & skin_mask), skin, DEEP)
+    if looks.hair and looks.hair_long:
+        # Long hair falls over the ear.
+        lock = canvas.fill(spline(pen.put([[ear_x - 0.16, ear_y - 0.30], [ear_x + 0.10, ear_y - 0.26], [ear_x + 0.06, ear_y - 0.02],
+                                           [ear_x + 0.05, ear_y + 0.22], [ear_x - 0.14, ear_y + 0.30]])))
+        canvas.paint(lock, hair, hair_tones(canvas, looks, pen, hair_mask | lock, unit))
+    return finish(canvas, looks, ramps, pen, flat, mood, unit, everything, skin_mask)
+
+
+def smooth(points):
+    """Rounds a closed outline a little without losing its corners."""
+    p = np.asarray(points, float)
+    q = (np.roll(p, 1, 0) + 6 * p + np.roll(p, -1, 0)) / 8
+    return spline(q, steps=5)
+
+
+def far_side(flat):
+    """The outline of the far cheek, from the temple down to the chin."""
+    ys = np.linspace(-0.42, flat[152, 1] - 0.02, 12)
+    out = []
+    for y in ys:
+        near = np.abs(flat[:, 1] - y) < 0.07
+        out.append((flat[near, 0].max() if near.any() else flat[152, 0], y))
+    out = np.array(out)
+    # The nose must not count as cheek.
+    nose = np.interp(out[:, 1], [-0.05, 0.05, 0.22, 0.32], [0, 1, 1, 0])
+    cheek = np.interp(out[:, 1], [ys[0], -0.10, 0.10, 0.40, ys[-1]], [flat[OVAL_FAR_TOP, 0].max(), flat[356, 0], flat[[454, 323, 361], 0].max(), flat[[288, 397], 0].max(), flat[152, 0] + 0.10])
+    out[:, 0] = np.where(nose > 0, np.minimum(out[:, 0], np.maximum(cheek, flat[[280, 352], 0].max())), out[:, 0])
+    return np.vstack([out, flat[[152]]])
+
+
+OVAL_FAR_TOP = [251, 389, 356]
+
+
+def skull_outline_bald(pen):
+    wide = np.hypot(SKULL["wide"] * pen.c, SKULL["deep"] * pen.s)
+    a = np.radians(np.arange(-100, 81, 12))
+    return np.stack([SKULL["z"] * pen.s + np.sin(a) * wide, SKULL["y"] - np.cos(a) * SKULL["tall"]], axis=1)
+
+
+def long_hair(canvas, looks, pen):
+    """Hair that falls behind the neck and over the back."""
+    drop = 0.62 + min(looks.hair_long, 1.6) * 0.8
+    x = -0.40 * pen.s - 0.36 * pen.c
+    shape = [[x - 0.20, -0.30], [x - 0.27, 0.10], [x - 0.27, 0.10 + drop * 0.5], [x - 0.22, drop], [x - 0.06, drop + 0.14],
+             [x + 0.12, drop - 0.02], [x + 0.22, drop * 0.55], [x + 0.26, 0.10], [x + 0.24, -0.30]]
+    return canvas.fill(spline(pen.put(shape)))
+
+
+def look_up(picture, x, y, outside=None):
+    """Values between the pixels of a picture, for a long list of points."""
+    n = len(x)
+    wide = 4096                                  # OpenCV takes no lists longer than 32767
+    pad = -n % wide
+    gx, gy = (np.pad(v, (0, pad)).astype(np.float32).reshape(-1, wide) for v in (x, y))
+    edge = cv2.BORDER_REPLICATE if outside is None else cv2.BORDER_CONSTANT
+    return cv2.remap(picture, gx, gy, cv2.INTER_LINEAR, borderMode=edge, borderValue=outside or 0).ravel()[:n] / 255.0
+
+
+def hair_tones(canvas, looks, pen, mask, unit):
+    """Waves and shine from the photo, laid around the turned head, in flat tones."""
+    ys, xs = np.nonzero(mask)
+    p = (np.stack([xs, ys], axis=1) - pen.at) / pen.size
+    x, y = p @ pen.right, -(p @ pen.up)
+    wide = np.hypot(SKULL["wide"] * pen.c, SKULL["deep"] * pen.s) * 1.18
+    # Which angle around the head is this, counted from its front?
+    across = np.clip((x - SKULL["z"] * pen.s) / wide, -0.999, 0.999)
+    around = np.arcsin(across) - np.arctan2(pen.s, pen.c)
+    # The photo shows the front half. The back repeats the side, mirrored.
+    around = np.where(around < -1.35, -2.7 - around, around)
+    fx = np.sin(np.clip(around, -1.45, 1.45)) * SKULL["wide"] * 1.12
+    shine = look_up(looks.hair_shine, fx * 100 + 130, y * 100 + 130)
+    known = look_up(looks.hair_mask, fx * 100 + 130, y * 100 + 130, outside=0)
+    # Strands for the parts the photo doesn't show.
+    strand = 0.5 if looks.covered else 0.5 + 0.5 * np.sin(np.arctan2(x - SKULL["z"] * pen.s, SKULL["y"] - y + 0.9) * 26 + 3 * y)
+    value = shine * known + (0.25 + 0.4 * strand) * (1 - known)
+    field = np.zeros(canvas.shape, np.float32)
+    field[ys, xs] = value
+    weight = mask.astype(np.float32)
+    s = unit * 0.32
+    field = cv2.GaussianBlur(field, (0, 0), s) / np.maximum(cv2.GaussianBlur(weight, (0, 0), s), 1e-3)
+    light = canvas.light(mask, pen.size * 0.42)
+    value = field * 0.75 + np.clip((light - 0.25) * 0.55, 0, 0.5)
+    out = np.digitize(value, (0.24, 0.48, 0.80, 0.98)).astype(np.int8)
+    out[light < 0.12] = np.minimum(out[light < 0.12], SHADE)
+    return out
+
+
+def shade_face(canvas, looks, ramps, pen, flat, skin_mask, unit):
+    """Soft planes of the face, a shadow under the hair, and the beard."""
+    skin = ramps["skin"]
+
+    def patch(points, tone, colour_=skin):
+        m = canvas.fill(spline(pen.put(points))) & skin_mask
+        canvas.paint(m, colour_, tone)
+        return m
+    # The side of the face, away from the light.
+    ear = pen.flat([[-0.53, 0.0, 0.0]])[0]
+    side = np.vstack([[ear + (-0.12, -0.30)], [ear + (0.06, -0.28)], [ear + (0.10, 0.02)], [flat[58] + (0.09, -0.02)], [flat[136] + (0.05, -0.045)],
+                      [flat[149] + (0.03, -0.035)], [flat[152] + (0.0, -0.012)], [flat[152] + (0.05, 0.10)], [flat[172] + (-0.1, 0.12)], [ear + (-0.14, 0.2)]])
+    patch(side, SHADE)
+    # Light on the forehead, cheekbone and nose.
+    patch(scaled(flat[[107, 336, 297, 10, 67]], flat[151], 0.80, 0.62) + (0.03, 0.0), LIT)
+    cheek = flat[[50, 101, 100, 36, 205, 187, 123]]
+    patch(scaled(cheek, cheek.mean(axis=0), 0.72, 0.55), LIT)
+    if looks.hair:
+        # The hair throws a small shadow.
+        top = np.array([[x, y, max(on_skull(x, y), 0.28)] for x, y in looks.hairline])
+        band = canvas.stroke(pen.put(pen.flat(top) + (0, 0.02)), unit * 1.5, taper=False) & skin_mask
+        canvas.paint(band, skin, SHADE)
+    beard = ramps["beard"]
+    if looks.beard:
+        ring = np.vstack([[ear + (0.05, 0.16)], [flat[132] + (0.03, 0.02)], flat[[172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397]] + (0, 0.03),
+                          [flat[288] + (0.02, 0)], [flat[434] + (0, 0.0)], [flat[422]], [flat[405] + (0, 0.045)], [flat[17] + (0, 0.045)], [flat[181] + (0, 0.045)],
+                          [flat[202]], [flat[214] + (0.0, 0.0)], [flat[213] + (0.02, -0.04)]])
+        m = canvas.fill(pen.put(smooth(ring))) & skin_mask
+        canvas.paint(m, beard, np.where(canvas.tone <= SHADE, SHADE, BASE).astype(np.int8))
+    if looks.moustache:
+        lip = np.vstack([flat[[61]] + (-0.03, 0.03), flat[[40, 37]] + (0, -0.062), flat[[0]] + (0, -0.05), flat[[267, 270]] + (0, -0.062), flat[[291]] + (0.02, 0.03),
+                         flat[[270, 267, 0, 37, 40]] + (0, 0.0)])
+        m = canvas.fill(pen.put(smooth(lip))) & skin_mask
+        canvas.paint(m, beard, BASE if looks.moustache == 1 else SHADE)
+
+
+MOODS = {
+    #          inner brow, outer brow, eyes open, mouth
+    "calm": (0.030, -0.010, 1.00, "closed"),
+    "angry": (0.050, -0.030, 0.92, "teeth"),
+    "shout": (0.055, -0.035, 1.05, "shout"),
+    "happy": (-0.005, 0.000, 0.95, "smile"),
+    "hurt": (-0.020, 0.030, 0.0, "ouch"),
+    "out": (-0.010, 0.015, 0.0, "open"),
+}
+
+
+def finish(canvas, looks, ramps, pen, flat, mood, unit, everything, skin_mask):
+    """Eyes, brows, nose, mouth and glasses."""
+    skin, ink, white, iris, lip = (ramps[k] for k in ("skin", "line", "white", "iris", "lip"))
+    inner, outer, open_by, mouth = MOODS[mood]
+
+    # Nose: a side plane, the tip and the nostrils.
+    tip, wing_n, wing_f = flat[4], flat[98], flat[327]
+    side = canvas.fill(spline(pen.put([flat[193] + (0.0, 0.03), flat[196] + (0.01, 0), flat[45] + (0.0, 0.0), flat[44] + (0, 0.02), wing_n + (-0.015, 0.005),
+                                       flat[49] + (-0.01, -0.01), flat[174]])))
+    canvas.paint(side & skin_mask, skin, SHADE)
+    canvas.paint(canvas.fill(spline(pen.put([flat[197] + (-0.012, 0), flat[197] + (0.02, 0), tip + (0.03, -0.01), tip + (0, 0.012), tip + (-0.03, -0.01)]))) & skin_mask, skin, LIT)
+    under = canvas.stroke(pen.put(spline([wing_n + (-0.028, -0.028), wing_n + (-0.005, 0.012), flat[2] + (0, 0.018), wing_f + (0.0, 0.006)], closed=False)), unit * 0.62)
+    canvas.paint(under, skin, DEEP)
+    for spot in (wing_n * 0.62 + flat[2] * 0.38, wing_f * 0.55 + flat[2] * 0.45):
+        canvas.paint(canvas.stroke(pen.put([spot + (-0.018, 0.004), spot + (0.018, 0.004)]), unit * 0.55), ink, BASE)
+
+    for name in ("near", "far"):
+        eye = flat[EYE[name]]
+        middle = eye.mean(axis=0)
+        wide = np.ptp(eye[:, 0])
+        outer_x = eye[0, 0]
+        inner_x = eye[8, 0]
+        toward = 1 if inner_x > outer_x else -1
+        brow = flat[BROW[name]]
+        brow_middle = brow.mean(axis=0)
+        # Brows a little thicker than in life, and lower towards the nose when angry.
+        b = scaled(brow, brow_middle, 1.06, 1.35)
+        along = np.clip((b[:, 0] - outer_x) / (inner_x - outer_x + 1e-6), 0, 1.2)
+        b[:, 1] += inner * along + outer * (1 - along)
+        b[:, 1] = np.minimum(b[:, 1] - 0.012, middle[1] - 0.075)
+        if open_by > 0:
+            # Sockets, then the eye itself: bigger and simpler than in the photo.
+            tall = max(np.ptp(eye[:, 1]), wide * 0.38)
+            w, h = wide * 0.66, tall * 0.95 * open_by
+            top = [(-w, h * 0.35), (-w * 0.62, -h * 0.62), (0.0, -h), (w * 0.62, -h * 0.72), (w, h * 0.10)]
+            low = [(w * 0.55, h * 0.72), (0.0, h * 0.92), (-w * 0.6, h * 0.74)]
+            shape = np.array(top + low)
+            if toward < 0:
+                shape = shape * (-1, 1)
+            shape = shape + middle
+            lid = shape[:5]
+            socket = canvas.fill(spline(pen.put(scaled(shape, middle, 1.22, 1.35) + (0, -0.018)))) & skin_mask
+            canvas.paint(socket, skin, SHADE)
+            ball = canvas.fill(spline(pen.put(shape)))
+            canvas.paint(ball, white, BASE)
+            canvas.paint(ball & canvas.fill(pen.put([(middle[0] - 1, middle[1] - 1), (middle[0] + 1, middle[1] - 1), (middle[0] + 1, middle[1] - h * 0.35), (middle[0] - 1, middle[1] - h * 0.35)])), white, SHADE)
+            look = middle + (wide * 0.10, -h * 0.02)
+            r = max(h * 0.90, wide * 0.27)
+            angle = np.linspace(0, 2 * np.pi, 20)
+            ring = np.stack([look[0] + np.cos(angle) * r * 0.86, look[1] + np.sin(angle) * r], axis=1)
+            canvas.paint(canvas.fill(pen.put(ring)) & ball, iris, BASE)
+            canvas.paint(canvas.fill(pen.put(scaled(ring, look, 0.52, 0.52))) & ball, ink, BASE)
+            glint = look + (r * 0.38, -r * 0.40)
+            canvas.paint(canvas.fill(pen.put(scaled(ring, look, 0.30, 0.30) - look + glint)) & ball, white, LIT)
+            canvas.paint(canvas.stroke(pen.put(spline(lid + (0, -0.004), closed=False)), unit * 0.95), ink, BASE)
+            canvas.paint(canvas.stroke(pen.put(spline(np.array([shape[5], shape[6], shape[7]]), closed=False)), unit * 0.40), skin, DEEP)
+        else:
+            # Squeezed shut.
+            w = wide * 0.55
+            if mood == "hurt":
+                x = -w if name == "near" else w
+                shut = [middle + (x, -0.045), middle + (-x * 0.9, 0.0), middle + (x, 0.045)]
+                canvas.paint(canvas.stroke(pen.put(np.array(shut)), unit * 0.95, taper=False), ink, BASE)
+            else:
+                shut = [middle + (-w, -0.01), middle + (0, 0.03), middle + (w, -0.01)]
+                canvas.paint(canvas.stroke(pen.put(spline(np.array(shut), closed=False)), unit * 0.95), ink, BASE)
+        canvas.paint(canvas.fill(pen.put(smooth(b))), ramps["brow"], BASE)
+
+    draw_mouth(canvas, ramps, pen, flat, mouth, unit, looks)
+    if looks.glasses:
+        draw_glasses(canvas, looks, ramps, pen, unit)
+    canvas.head |= everything
+    return everything
+
+
+def draw_mouth(canvas, ramps, pen, flat, kind, unit, looks):
+    skin, ink, white, lip = (ramps[k] for k in ("skin", "line", "white", "lip"))
+    a, b = flat[61], flat[291]
+    middle, wide = (a + b) / 2, abs(b[0] - a[0])
+    seam = (flat[13] + flat[14]) / 2
+    if kind in ("closed", "smile"):
+        lift = -0.045 if kind == "smile" else 0.012
+        stretch = 1.16 if kind == "smile" else 1.0
+        a2, b2 = middle + (a - middle) * (stretch, 1) + (0, lift), middle + (b - middle) * (stretch, 1) + (0, lift)
+        full = np.vstack([a2, flat[[40, 37, 0, 267, 270]], b2, flat[[321, 314, 17, 84, 91]]])
+        if kind == "smile":
+            grin = canvas.fill(spline(pen.put([a2, seam + (-wide * 0.2, -0.02), seam + (wide * 0.2, -0.02), b2, seam + (wide * 0.25, 0.085), seam + (-wide * 0.25, 0.085)])))
+            canvas.outline_inside = None
+            canvas.paint(canvas.fill(spline(pen.put(scaled(np.array([a2, seam + (0, -0.02), b2, seam + (0, 0.09)]), seam, 1.12, 1.25)))), ink, BASE)
+            canvas.paint(grin, white, BASE)
+        else:
+            canvas.paint(canvas.fill(spline(pen.put(full))), lip, BASE)
+            low = canvas.fill(spline(pen.put([seam + (-wide * 0.30, 0.012), seam + (wide * 0.30, 0.012), seam + (wide * 0.18, 0.055), seam + (-wide * 0.18, 0.055)])))
+            canvas.paint(low, lip, LIT)
+            canvas.paint(canvas.stroke(pen.put(spline([a2, seam + (-wide * 0.18, 0), seam + (wide * 0.18, 0), b2], closed=False)), unit * 0.72), ink, BASE)
+        shade = canvas.stroke(pen.put([flat[17] + (-wide * 0.22, 0.045), flat[17] + (0, 0.055), flat[17] + (wide * 0.22, 0.045)]), unit * 0.8)
+        canvas.paint(shade, ramps["beard"] if looks.beard else skin, SHADE)
+        return
+    tall = {"teeth": 0.055, "shout": 0.125, "ouch": 0.085, "open": 0.06}[kind]
+    w = wide * {"teeth": 0.56, "shout": 0.50, "ouch": 0.44, "open": 0.34}[kind]
+    c = seam + (0, tall * 0.45)
+    hole = np.array([[-w, -tall * 0.2], [-w * 0.55, -tall], [w * 0.55, -tall], [w, -tall * 0.2], [w * 0.62, tall], [-w * 0.62, tall]]) + c
+    canvas.paint(canvas.fill(spline(pen.put(scaled(hole, c, 1.16, 1.0) + (0, 0)))) | canvas.fill(spline(pen.put(scaled(hole, c, 1.1, 1.26)))), ink, BASE)
+    m = canvas.fill(spline(pen.put(hole)))
+    canvas.paint(m, ramps["mouth"], BASE)
+    teeth = canvas.fill(pen.put([c + (-w, -tall * 1.2), c + (w, -tall * 1.2), c + (w, -tall * 0.25), c + (-w, -tall * 0.25)]))
+    if kind == "teeth":
+        canvas.paint(m, white, BASE)
+        canvas.paint(canvas.stroke(pen.put([c + (-w, 0), c + (w, 0)]), unit * 0.45, taper=False) & m, ink, BASE)
+    elif kind in ("shout", "ouch"):
+        canvas.paint(m & teeth, white, BASE)
+
+
+def glass_shape(looks):
+    wide, tall = getattr(looks, "glasses_size", (0.185, 0.150))
+    a = np.radians(np.arange(0, 360, 12))
+    c, s = np.cos(a), np.sin(a)
+    n = 0.72
+    return np.stack([np.sign(c) * np.abs(c) ** n * wide, np.sign(s) * np.abs(s) ** n * tall], axis=1)
+
+
+def draw_glasses(canvas, looks, ramps, pen, unit):
+    face, frame = looks.face, ramps["frame"]
+    ring = glass_shape(looks)
+    front = max(face[EYE["near"], 2].max(), face[168, 2]) + 0.02
+    middles = {}
+    for name, way in (("near", -1), ("far", 1)):
+        eye = face[EYE[name]].mean(axis=0)
+        x = way * max(abs(eye[0]), looks_width(looks) + 0.035)
+        # The frame bends back a little at the sides.
+        pts = np.stack([ring[:, 0] + x, ring[:, 1] + eye[1] + 0.025, front - np.maximum(np.abs(ring[:, 0] + x) - 0.16, 0) * 0.45], axis=1)
+        flat = pen(pts)
+        inside = canvas.fill(flat)
+        glare = canvas.fill(pen(np.array([[x + 0.02, eye[1] - 0.14, front], [x + 0.085, eye[1] - 0.14, front], [x + 0.0, eye[1] + 0.17, front], [x - 0.065, eye[1] + 0.17, front]])))
+        if getattr(looks, "shades", False):
+            canvas.paint(inside, ramps["frame"], BASE)
+            canvas.paint(inside & glare, ramps["glint"], BASE)
+        shine = inside & glare & (canvas.colour == ramps["skin"])
+        canvas.tone[shine] = np.minimum(canvas.tone[shine] + 1, 4)
+        edge = canvas.stroke(np.vstack([flat, flat[:1]]), unit * 0.92, taper=False)
+        canvas.paint(edge, frame, BASE)
+        middles[name] = (x, eye[1] + 0.0)
+    y = (middles["near"][1] + middles["far"][1]) / 2
+    gap = looks_width(looks) + 0.035 - ring[:, 0].max()
+    canvas.paint(canvas.stroke(pen(np.array([[-abs(middles["near"][0]) + ring[:, 0].max(), y, front], [0, y - 0.03, front + 0.03], [abs(middles["far"][0]) - ring[:, 0].max(), y, front]])), unit * 0.85, taper=False), frame, BASE)
+    x = middles["near"][0] - ring[:, 0].max()
+    canvas.paint(canvas.stroke(pen(np.array([[x, y - 0.02, front - 0.12], [-0.53, y - 0.01, 0.05], [-0.55, y + 0.02, -0.08]])), unit * 0.85, taper=False), frame, BASE)
+
+
+def looks_width(looks):
+    """Half the frame plus half the bridge."""
+    return getattr(looks, "glasses_size", (0.185, 0.150))[0]

@@ -7,6 +7,9 @@
 photos/
 pipeline/output/
 
+# The cut-out model: setup_avatars.bat downloads it
+pipeline/models/
+
 # Godot cache and finished builds
 .godot/
 builds/

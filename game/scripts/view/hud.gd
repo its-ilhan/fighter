@@ -6,6 +6,7 @@ const Fighter := preload("res://scripts/core/fighter.gd")
 const Bits := preload("res://scripts/core/input_bits.gd")
 const Ui := preload("res://scripts/app/ui.gd")
 const Settings := preload("res://scripts/app/settings.gd")
+const AvatarStore := preload("res://scripts/avatars/avatar_store.gd")
 
 const CREAM := Ui.CREAM
 const GOLD := Ui.GOLD
@@ -15,12 +16,20 @@ const BAR := 250.0
 const STATE_NAMES := ["IDLE", "WALK FWD", "WALK BACK", "CROUCH", "BLOCK", "RUN", "PREJUMP", "JUMP",
 	"LAND", "ATTACK", "BLOCKSTUN", "HITSTUN", "LAUNCHED", "THROWING", "HELD", "DOWN", "GETUP", "KO", "WIN"]
 
-var game: Node   # match.gd
+var game: Node:   # match.gd
+	set(value):
+		game = value
+		names = value.app.names_for(value.config)
+var names: Array = ["", ""]
 var trail := [1.0, 1.0]     # the slow red part of each health bar
 var combo_text := ["", ""]
 var combo_time := [0, 0]
 var last_hit := ""
 var input_log := [[], []]
+
+
+func _ready() -> void:
+	preload("res://scripts/view/fighter_skin.gd").sharpen(self)
 
 
 func _process(_delta: float) -> void:
@@ -116,9 +125,14 @@ func _draw_bars(sim: MatchSim) -> void:
 				break
 			draw_rect(Rect2(x, 36, 10, 10), CREAM)
 			draw_rect(Rect2(x + 2, 38, 6, 6), GOLD if n < wins else Color("2b1820"))
-	var names: Array = game.app.names_for(game.config)
-	_text(names[0], Vector2(24, 46), Ui.COLOURS[game.config["colours"][0]])
-	_right(names[1], 616, 46, Ui.COLOURS[game.config["colours"][1]])
+	for i in 2:
+		var color: Color = Ui.COLOURS[game.config["colours"][i]]
+		var corner := Vector2(22 if i == 0 else 588, 36)
+		draw_rect(Rect2(corner, Vector2(30, 30)), Color("2b2a40"))
+		AvatarStore.skin(game.config["fighters"][i]).draw_face(self, corner + Vector2(1, 1), color, game.app.light_for(game.config, i))
+		draw_rect(Rect2(corner, Vector2(30, 30)), color, false, 2.0)
+	_text(names[0], Vector2(58, 46), Ui.COLOURS[game.config["colours"][0]])
+	_right(names[1], 582, 46, Ui.COLOURS[game.config["colours"][1]])
 	if sim.training:
 		_center("TRAINING", 30, GREY)
 	else:
@@ -143,10 +157,10 @@ func _draw_messages(sim: MatchSim) -> void:
 			var by_time: bool = sim.time_left <= 0 and sim.fighters[0].health > 0 and sim.fighters[1].health > 0
 			_center("TIME UP" if by_time else "K.O.", 120, RED, 32)
 			if sim.phase_ticks < 110:
-				var line: String = "DRAW" if sim.round_winner == 2 else game.app.names_for(game.config)[sim.round_winner] + " WINS THE ROUND"
+				var line: String = "DRAW" if sim.round_winner == 2 else names[sim.round_winner] + " WINS THE ROUND"
 				_center(line, 146)
 		MatchSim.Phase.MATCH_END:
-			_center(game.app.names_for(game.config)[sim.match_winner] + " WINS!", 120, GOLD, 24)
+			_center(names[sim.match_winner] + " WINS!", 120, GOLD, 24)
 
 
 ## The keys, under the fight. Can be turned off in the pause menu.

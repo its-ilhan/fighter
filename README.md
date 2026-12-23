@@ -3,8 +3,8 @@
 A 1v1 pixel fighting game for Windows where the fighters are the players.
 Built with Godot 4.8 (standard version, GDScript).
 
-**Status:** Step 2 of 5. A complete game with one mannequin fighter: 2 players,
-three computer levels, training, menus and settings.
+**Status:** Step 3 of 5. A complete game, and one photo turns anybody into a
+fighter. Making fighters only works from this project folder for now.
 
 ## Run the game
 
@@ -13,6 +13,52 @@ three computer levels, training, menus and settings.
 
 If the game opens small inside the Godot window, turn that off in
 **Editor > Editor Settings > Run > Window Placement > Game Embed Mode > Disabled**.
+
+## Make fighters from photos
+
+Once per computer: double-click `setup_avatars.bat`. It downloads about 250 MB into
+`pipeline/.venv` and `pipeline/models`, and ends with "It works".
+
+Then, in the game: **Fighters**, the **+** box, **Use a phone**.
+
+1. Put the phone on the same Wi-Fi as the laptop and scan the code. The first time,
+   Windows asks about Python and the network: click **Allow**.
+2. Take one photo of somebody who faces the camera, whole body, arms a little away from
+   the body. The light doesn't have to be good.
+3. After a few seconds the game asks "Is this you?". Glasses, beard, skin tone and the
+   colours of the clothes can be changed there. Then save.
+
+**If the page doesn't open on the phone**
+
+- Some public and university Wi-Fi keeps devices apart. Turn on **Mobile hotspot** in
+  Windows and connect the phone to that, then start again and press left or right on
+  the code page to try the other address.
+- If you clicked Cancel on the Windows message: open **Allow an app through Windows
+  Firewall** and tick both boxes for Python.
+- Or choose **Use this laptop's camera**, which needs no phone and no Wi-Fi.
+
+**Where things are kept.** A photo is only in the laptop's memory for a few seconds, and
+is never saved or sent anywhere else. Finished fighters are in
+`%APPDATA%\Godot\app_userdata\Fighter\avatars`. Ask people before you photograph them.
+
+**How it works.** Nothing from the photo is copied into the game. The photo is only
+measured, and the fighter is drawn fresh. No key, no payment, no internet.
+
+| File in `pipeline/avatar` | What it does |
+| --- | --- |
+| `photo.py` | Repairs the light, cuts the person out (U2-Net), finds the joints and the face (MediaPipe) |
+| `looks.py` | Measures the head: face, hair, scarf, glasses, beard, skin |
+| `body.py` | Measures the clothes: lengths, colours, stripes and checks, shoes, build |
+| `colour.py` | Turns dull colours into strong ones, and makes the light and dark tones |
+| `ink.py` | Drawing tools: shapes, light, folds, outlines |
+| `head.py`, `puppet.py` | Draw the head with its moods, and the body in every stance |
+| `sprite.py`, `make.py` | Shrink it to pixels, and put everything in one folder |
+
+Good places to change the style: `FACE` in `puppet.py` (size of the head), `vivid` in
+`colour.py` (how strong the colours are), `MOODS` in `make.py` (which face goes with
+which move). To try one photo without the game, from the `pipeline` folder:
+
+    .venv\Scripts\python.exe -m avatar.make photo.jpg output/me
 
 ## Controls
 
@@ -69,7 +115,8 @@ Save the file and start a new match to feel the change. 60 ticks = 1 second.
     pip install cairocffi opencv-python numpy
     python tools/mannequin/build.py
 
-This redraws `game/art/mannequin`. Hitboxes you edited are kept.
+This redraws `game/art/mannequin`. Hitboxes you edited are kept. Fighters made from
+photos use the same poses, but old ones have to be made again to change.
 
 ## Run the automatic checks
 
@@ -80,18 +127,27 @@ From the `game` folder, with the path to your own Godot file:
 It should end with `0 failed`. To play the computer levels against each other,
 use `res://tests/cpu_matches.gd` instead.
 
+For the avatar maker and the photo server, from the main folder (about a minute):
+
+    pipeline\.venv\Scripts\python.exe -m unittest discover -s pipeline/tests
+
+It should end with `OK`.
+
 ## Folders
 
 | Folder | What it holds |
 | --- | --- |
 | `game/scripts/core` | The rules of the fight, in whole numbers only. No drawing |
-| `game/scripts/view` | Drawing the match. An avatar will be another `fighter_skin.gd` |
+| `game/scripts/view` | Drawing the match |
+| `game/scripts/avatars` | Saved fighters, and starting the photo helper |
 | `game/scripts/screens` | Every menu page |
 | `game/scripts/app` | Starts the game, settings and sound |
 | `game/scripts/input` | Keyboard and gamepad |
 | `game/scripts/cpu` | The computer opponent |
 | `game/tests` | Automatic checks, including the replay test |
-| `pipeline`, `backend`, `capture-web` | Avatars, built in Step 3 |
+| `pipeline/avatar` | Photo to fighter, see above |
+| `backend/server.py` | The photo helper: runs only while the New fighter page is open |
+| `capture-web` | The page the phone opens |
 | `tools` | Makes the mannequin and the placeholder sounds |
 | `docs` | Notes |
 

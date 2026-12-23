@@ -8,6 +8,7 @@ const Ui := preload("res://scripts/app/ui.gd")
 const MenuInput := preload("res://scripts/input/menu_input.gd")
 const PlayerInput := preload("res://scripts/input/player_input.gd")
 const Cpu := preload("res://scripts/cpu/cpu_player.gd")
+const AvatarStore := preload("res://scripts/avatars/avatar_store.gd")
 const MATCH := preload("res://scenes/match.tscn")
 const SCREENS := {
 	"title": preload("res://scripts/screens/title_screen.gd"),
@@ -17,6 +18,8 @@ const SCREENS := {
 	"settings": preload("res://scripts/screens/settings_screen.gd"),
 	"controls": preload("res://scripts/screens/controls_screen.gd"),
 	"moves": preload("res://scripts/screens/moves_screen.gd"),
+	"fighters": preload("res://scripts/screens/fighters_screen.gd"),
+	"maker": preload("res://scripts/screens/maker_screen.gd"),
 }
 const SIZE := Vector2i(640, 360)
 
@@ -85,10 +88,13 @@ func quit() -> void:
 #   mode     "versus", "cpu" or "training"
 #   level    0 to 2, against the computer
 #   colours  one colour number for each player
+#   fighters one fighter id for each player, "" is the mannequin
 
 func start_select(config: Dictionary) -> void:
 	var next := config.duplicate()
 	next["colours"] = next.get("colours", last_colours)
+	next["fighters"] = next.get("fighters", Settings.fighters).map(
+		func(id: String) -> String: return id if AvatarStore.exists(id) else "")
 	PlayerInput.solo = next["mode"] != "versus"
 	open("select", {"config": next})
 
@@ -96,6 +102,9 @@ func start_select(config: Dictionary) -> void:
 func start_match(config: Dictionary, replay: RefCounted = null, results: Dictionary = {}) -> void:
 	_close_all()
 	last_colours = config["colours"]
+	if Settings.fighters != config["fighters"]:
+		Settings.fighters = config["fighters"].duplicate()
+		Settings.save_file()
 	PlayerInput.solo = config["mode"] != "versus"
 	var game := MATCH.instantiate()
 	game.app = self
@@ -111,13 +120,41 @@ func watch_replay(config: Dictionary, replay: RefCounted, results: Node) -> void
 	start_match(config, replay, {"config": config, "winner": results.winner, "stats": results.stats, "replay": replay})
 
 
+## Fighters made from photos go by their own names.
 func names_for(config: Dictionary) -> Array:
-	match config["mode"]:
-		"cpu":
-			return ["PLAYER 1", "CPU " + Cpu.LEVEL_NAMES[config["level"]]]
-		"training":
-			return ["PLAYER 1", "PARTNER"]
-	return ["PLAYER 1", "PLAYER 2"]
+	var names := ["PLAYER 1", "PLAYER 2"]
+	if config["mode"] == "cpu":
+		names[1] = "CPU " + Cpu.LEVEL_NAMES[config["level"]]
+	elif config["mode"] == "training":
+		names[1] = "PARTNER"
+	var fighters: Array = config["fighters"]
+	for player in 2:
+		if fighters[player] != "" and AvatarStore.exists(fighters[player]):
+			names[player] = AvatarStore.name_of(fighters[player])
+			if player == 1 and config["mode"] == "cpu":
+				names[1] = "CPU " + names[1]
+	if names[0] == names[1]:
+		names[1] += " 2"
+	return names
+
+
+## When both players are the same person, player 2 is a little bluer.
+func light_for(config: Dictionary, player: int) -> Color:
+	var fighters: Array = config["fighters"]
+	return Color(0.70, 0.80, 1.15) if player == 1 and fighters[1] != "" and fighters[0] == fighters[1] else Color.WHITE
+
+
+## A new fighter becomes player 1's choice.
+func use_fighter(id: String) -> void:
+	Settings.fighters[0] = id
+	Settings.save_file()
+
+
+func forget_fighter(id: String) -> void:
+	for player in 2:
+		if Settings.fighters[player] == id:
+			Settings.fighters[player] = ""
+	Settings.save_file()
 
 
 # --- Controls ---------------------------------------------------------------

@@ -21,6 +21,7 @@ GAME = HERE.parent.parent / "game"
 ART = GAME / "art" / "mannequin"
 BOXES = GAME / "data" / "boxes.json"
 WIDTH, HEIGHT, GROUND, ZOOM = 176, 152, 140, 8
+FINE = 2          # sprite pixels per game pixel, the same as fighters made from photos
 
 # These share one set of boxes, so standing still, walking or being hit never
 # makes anybody easier or harder to hit.
@@ -49,7 +50,7 @@ def sprite(pose, zoom=ZOOM):
 
 def to_pixel_art(layers):
     """Shrinks both layers to game size with hard edges and a few flat tones."""
-    small = [cv2.resize(layer, (WIDTH, HEIGHT), interpolation=cv2.INTER_AREA).astype(np.float32) for layer in layers]
+    small = [cv2.resize(layer, (WIDTH * FINE, HEIGHT * FINE), interpolation=cv2.INTER_AREA).astype(np.float32) for layer in layers]
     alpha = np.stack([s[..., 3] for s in small])
     solid = alpha.sum(axis=0) > 118
     colour_wins = alpha[1] > alpha[0]
@@ -57,7 +58,7 @@ def to_pixel_art(layers):
     for i, layer in enumerate(small):
         grey = layer[..., :3] / np.maximum(layer[..., 3:], 1) * 255
         mine = solid & (colour_wins if i else ~colour_wins)
-        image = np.zeros((HEIGHT, WIDTH, 4), np.uint8)
+        image = np.zeros((HEIGHT * FINE, WIDTH * FINE, 4), np.uint8)
         image[..., :3] = np.clip(grey, 0, 255)
         image[..., 3] = mine * 255
         out.append(image)
@@ -124,7 +125,7 @@ def main():
     lock_palette(colours, 7)
 
     # Pack the frames into one sheet, row by row.
-    frames, x, y, row, sheet_width = {}, 0, 0, 0, 1024
+    frames, x, y, row, sheet_width = {}, 0, 0, 0, 2048
     for name, body, colour in zip(poses, bodies, colours):
         ys, xs = np.nonzero(body[..., 3] | colour[..., 3])
         left, top, right, bottom = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
@@ -132,7 +133,7 @@ def main():
         if x + w + 1 > sheet_width:
             x, y, row = 0, y + row + 1, 0
         # offset = from the fighter's position on the ground to the top-left corner
-        frames[name] = {"rect": [x, y, w, h], "offset": [int(left) - WIDTH // 2, int(top) - GROUND]}
+        frames[name] = {"rect": [x, y, w, h], "offset": [int(left) - WIDTH // 2 * FINE, int(top) - GROUND * FINE]}
         x, row = x + w + 1, max(row, h)
     height = y + row
     ART.mkdir(parents=True, exist_ok=True)
@@ -141,10 +142,10 @@ def main():
         for name, image in zip(poses, images):
             rx, ry, w, h = frames[name]["rect"]
             ox, oy = frames[name]["offset"]
-            sheet[ry:ry + h, rx:rx + w] = image[oy + GROUND:oy + GROUND + h, ox + WIDTH // 2:ox + WIDTH // 2 + w]
+            sheet[ry:ry + h, rx:rx + w] = image[oy + GROUND * FINE:, ox + WIDTH // 2 * FINE:][:h, :w]
         cv2.imwrite(str(ART / file), sheet)
     lines = [f'\t{json.dumps(n)}: {json.dumps(f)}' for n, f in frames.items()]
-    (ART / "frames.json").write_text("{\n" + ",\n".join(lines) + "\n}\n", newline="\n")
+    (ART / "frames.json").write_text(f'{{"fine": {FINE}, "frames": {{\n' + ",\n".join(lines) + "\n}}\n", newline="\n")
 
     boxes = {} if "--boxes" in sys.argv or not BOXES.exists() else json.loads(BOXES.read_text())
     boxes = {name: boxes.get(name) or suggest_boxes(name, pose) for name, pose in poses.items()}

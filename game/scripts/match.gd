@@ -9,7 +9,7 @@ const Replay := preload("res://scripts/core/replay.gd")
 const PlayerInput := preload("res://scripts/input/player_input.gd")
 const Bits := preload("res://scripts/core/input_bits.gd")
 const Cpu := preload("res://scripts/cpu/cpu_player.gd")
-const FighterSkin := preload("res://scripts/view/fighter_skin.gd")
+const AvatarStore := preload("res://scripts/avatars/avatar_store.gd")
 const Sound := preload("res://scripts/app/sound.gd")
 const Ui := preload("res://scripts/app/ui.gd")
 const PauseMenu := preload("res://scripts/screens/pause_menu.gd")
@@ -68,7 +68,8 @@ func _ready() -> void:
 		cpu = Cpu.new(1, config["level"])
 	for i in 2:
 		fighter_views[i].fighter = sim.fighters[i]
-		fighter_views[i].skin = FighterSkin.mannequin()
+		fighter_views[i].skin = AvatarStore.skin(config["fighters"][i])
+		fighter_views[i].base_light = app.light_for(config, i)
 		fighter_views[i].tint = Ui.COLOURS[config["colours"][i]]
 		stats.append({"rounds": 0, "hits": 0, "blocks": 0, "combo": 0, "damage": 0})
 	boxes.sim = sim

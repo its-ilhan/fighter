@@ -1,1 +1,1 @@
-Photo to pixel fighter tools (Python). Built in Step 3.
+Photo to pixel fighter tools (Python). See "Make fighters from photos" in the main README.

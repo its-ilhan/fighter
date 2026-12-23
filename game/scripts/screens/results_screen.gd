@@ -1,6 +1,8 @@
 extends "res://scripts/screens/menu_screen.gd"
 ## After a match: who won, how it went, and what to do next.
 
+const AvatarStore := preload("res://scripts/avatars/avatar_store.gd")
+
 var config := {}
 var winner := 0
 var stats: Array = []
@@ -27,10 +29,10 @@ func _draw() -> void:
 	var names: Array = app.names_for(config)
 	var color: Color = Ui.COLOURS[config["colours"][winner]]
 	Ui.center(self, names[winner] + " WINS!", 44, color, 24)
-	var skin := FighterSkin.mannequin()
 	var pose := "win_2" if clock < 40 else "win_%d" % (clock / 14 % 2)
-	skin.draw(self, pose, Vector2(92, 217), 1, color, Color.WHITE, 1.4)
-	skin.draw(self, "get_up_0", Vector2(556, 217), -1, Ui.COLOURS[config["colours"][1 - winner]], Color.WHITE, 1.4)
+	AvatarStore.skin(config["fighters"][winner]).draw(self, pose, Vector2(92, 217), 1, color, app.light_for(config, winner), 1.4)
+	AvatarStore.skin(config["fighters"][1 - winner]).draw(self, "get_up_0", Vector2(556, 217), -1,
+		Ui.COLOURS[config["colours"][1 - winner]], app.light_for(config, 1 - winner), 1.4)
 	Ui.panel(self, Rect2(170, 64, 300, 138))
 	Ui.right(self, names[0], 334, 84, Ui.COLOURS[config["colours"][0]])
 	Ui.right(self, names[1], 456, 84, Ui.COLOURS[config["colours"][1]])

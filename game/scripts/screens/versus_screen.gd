@@ -1,6 +1,7 @@
 extends "res://scripts/screens/screen.gd"
 ## The short "versus" page before a match.
 
+const AvatarStore := preload("res://scripts/avatars/avatar_store.gd")
 const LENGTH := 110
 
 var config := {}
@@ -26,7 +27,6 @@ func _draw() -> void:
 	var slide := clampf(clock / 16.0, 0, 1)
 	slide = 1.0 - (1.0 - slide) * (1.0 - slide)
 	var names: Array = app.names_for(config)
-	var skin := FighterSkin.mannequin()
 	for player in 2:
 		var color: Color = Ui.COLOURS[config["colours"][player]]
 		var side := -1 if player == 0 else 1
@@ -38,7 +38,12 @@ func _draw() -> void:
 			points[i].x += shift
 		draw_colored_polygon(points, color.darkened(0.62))
 		var middle := (150.0 if player == 0 else 490.0) + shift
-		skin.draw(self, "charge_0" if player == 0 else "block_high", Vector2(middle, 296), -side, color, Color.WHITE, 2.0)
+		var skin := AvatarStore.skin(config["fighters"][player])
+		var light: Color = app.light_for(config, player)
+		if skin.portrait != null:
+			draw_texture_rect(skin.portrait, Rect2(middle - 96, 118, 192 * (1 if player == 0 else -1), 192), false, light)
+		else:
+			skin.draw(self, "charge_0" if player == 0 else "block_high", Vector2(middle, 296), -side, color, light, 2.0)
 		Ui.center(self, names[player], 336 if player == 0 else 34, color, 16, middle)
 	if slide >= 1.0:
 		Ui.center(self, "VS", 200, Ui.GOLD, 48)
