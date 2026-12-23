@@ -10,17 +10,25 @@ func _ready() -> void:
 
 
 func refresh() -> void:
-	items = [{"label": "KEEP PLAYING", "go": func() -> void: game.set_paused(false)}]
+	items = [
+		{"label": "KEEP PLAYING", "go": func() -> void: game.set_paused(false)},
+		{"label": "RESTART MATCH", "go": func() -> void: app.start_match(game.config)},
+		{"label": "SHOW MOVES", "value": func() -> String: return "ON" if Settings.show_moves else "OFF", "change": _show_moves},
+	]
 	if game.config["mode"] == "training":
 		items.append({"label": "PARTNER", "value": func() -> String: return game.PARTNERS[game.partner], "change": game.change_partner})
 	items.append_array([
 		{"label": "HITBOXES", "value": func() -> String: return "SHOWN" if game.debug else "HIDDEN", "change": func(_step: int) -> void: game.toggle_debug()},
-		{"label": "MOVES", "go": func() -> void: app.push("moves")},
+		{"label": "ALL MOVES", "go": func() -> void: app.push("moves")},
 		{"label": "SETTINGS", "go": func() -> void: app.push("settings")},
-		{"label": "START AGAIN", "go": func() -> void: app.start_match(game.config)},
 		{"label": "CHANGE FIGHTERS", "go": func() -> void: app.start_select(game.config)},
 		{"label": "MAIN MENU", "go": func() -> void: app.open("title")},
 	])
+
+
+func _show_moves(_step: int) -> void:
+	Settings.show_moves = not Settings.show_moves
+	Settings.save_file()
 
 
 func go_back() -> void:

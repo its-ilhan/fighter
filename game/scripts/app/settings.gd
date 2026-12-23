@@ -26,6 +26,7 @@ static var effects := 8       # 0 to 10
 static var full_screen := false
 static var window_scale := 0  # 0 = as big as fits
 static var vsync := true
+static var show_moves := true  # the list of keys under the fight
 
 
 static func load_file() -> void:
@@ -37,6 +38,7 @@ static func load_file() -> void:
 	full_screen = bool(file.get_value("screen", "full_screen", full_screen))
 	window_scale = clampi(int(file.get_value("screen", "window_scale", window_scale)), 0, 6)
 	vsync = bool(file.get_value("screen", "vsync", vsync))
+	show_moves = bool(file.get_value("screen", "show_moves", show_moves))
 	for player in 2:
 		keys[player] = _read_list(file, "keys_%d" % (player + 1), DEFAULT_KEYS[player])
 		buttons[player] = _read_list(file, "buttons_%d" % (player + 1), DEFAULT_BUTTONS)
@@ -56,6 +58,7 @@ static func save_file() -> void:
 	file.set_value("screen", "full_screen", full_screen)
 	file.set_value("screen", "window_scale", window_scale)
 	file.set_value("screen", "vsync", vsync)
+	file.set_value("screen", "show_moves", show_moves)
 	for player in 2:
 		for i in ACTIONS.size():
 			file.set_value("keys_%d" % (player + 1), ACTIONS[i], keys[player][i])

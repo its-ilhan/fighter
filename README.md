@@ -47,7 +47,7 @@ kicks and throws, but you stay put.
 
 | Key | What it does |
 | --- | --- |
-| Esc | Pause menu, and back in menus |
+| Esc | Pause menu (restart the match, hide the key list and more), and back in menus |
 | Tab | Shows hitboxes, move timing and the controls pressed |
 | Space (paused) | Move one frame at a time |
 | F11 | Full screen |

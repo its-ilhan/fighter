@@ -86,6 +86,9 @@ func _draw() -> void:
 		return
 	var sim: MatchSim = game.sim
 	_draw_bars(sim)
+	# The debug text uses the same part of the screen.
+	if Settings.show_moves and not game.debug and game.replay == null:
+		_draw_controls(284)
 	_draw_messages(sim)
 	if game.debug:
 		_draw_debug(sim)
@@ -136,8 +139,6 @@ func _draw_messages(sim: MatchSim) -> void:
 				_center("GET READY" if sim.training else "ROUND %d" % sim.round_number, 130, CREAM, 24)
 			else:
 				_center("FIGHT!", 130, GOLD, 32)
-			if sim.round_number == 1 and not game.debug and game.replay == null:
-				_draw_controls(284)
 		MatchSim.Phase.ROUND_END:
 			var by_time: bool = sim.time_left <= 0 and sim.fighters[0].health > 0 and sim.fighters[1].health > 0
 			_center("TIME UP" if by_time else "K.O.", 120, RED, 32)
@@ -148,7 +149,7 @@ func _draw_messages(sim: MatchSim) -> void:
 			_center(game.app.names_for(game.config)[sim.match_winner] + " WINS!", 120, GOLD, 24)
 
 
-## A reminder of the keys, while the first round is starting.
+## The keys, under the fight. Can be turned off in the pause menu.
 func _draw_controls(y: float) -> void:
 	draw_rect(Rect2(0, y - 13, 640, 100), Color(0, 0, 0, 0.8))
 	for i in 2:
