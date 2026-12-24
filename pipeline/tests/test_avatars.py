@@ -20,7 +20,7 @@ sys.path[:0] = [str(ROOT / "pipeline"), str(ROOT / "backend"), str(Path(__file__
 
 import allow_phones  # noqa: E402
 import server  # noqa: E402
-from avatar import body, colour, make, photo  # noqa: E402
+from avatar import body, colour, head, make, photo  # noqa: E402
 from avatar.looks import STYLES  # noqa: E402
 from drawn_person import PEOPLE, WOMEN, person  # noqa: E402
 
@@ -175,6 +175,30 @@ class Drawing(unittest.TestCase):
             make.change(looks, what, -1)
             self.assertEqual(make.choices(looks), before, what)
 
+    def test_no_shade_on_a_womans_jaw(self):
+        """It looks like a beard."""
+        from avatar.head import SHADE
+        from avatar.puppet import Puppet
+        for woman, most in ((True, 0.10), (False, 1.0)):
+            for skin in ((58, 82, 128), (125, 165, 215)):
+                looks = body.measure(person(skin=skin), woman)
+                looks.beard = looks.moustache = 0
+                puppet, seen = Puppet(looks), {}
+                real = head.finish
+
+                def spy(canvas, looks_, ramps, pen, face, flat, mood, unit, everything, skin_mask):
+                    seen["dark"] = [(canvas.tone[canvas.fill(pen.put(flat[at] + np.array([[-.03, -.03], [.03, -.03], [.03, .02], [-.03, .02]]))) & skin_mask] <= SHADE).mean()
+                                    for at in (136, 149, 148)]
+                    return real(canvas, looks_, ramps, pen, face, flat, mood, unit, everything, skin_mask)
+                head.finish = spy
+                try:
+                    puppet.draw(make.poses()["idle_0"], "calm")
+                finally:
+                    head.finish = real
+                self.assertLessEqual(max(seen["dark"]), most, (woman, skin))
+                if not woman:
+                    self.assertGreater(max(seen["dark"]), 0.5, "men keep theirs")
+
     def test_every_choice_can_be_drawn(self):
         for woman in (False, True):
             for bald in (False, True):
@@ -220,7 +244,7 @@ class Opening(unittest.TestCase):
         self.assertGreater(opened.shape[0], opened.shape[1])
 
 
-class Drawing(unittest.TestCase):
+class Helpers(unittest.TestCase):
     def test_helpers_draw_the_same(self):
         """Several processes give exactly the same fighter as one."""
         from concurrent.futures import ProcessPoolExecutor

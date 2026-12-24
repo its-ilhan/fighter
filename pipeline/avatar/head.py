@@ -161,7 +161,8 @@ def draw_head(canvas, looks, ramps, at, up, size, yaw, mood="calm", unit=6.0, ba
     round_by = size * 0.46
     light = canvas.light(skin_mask | neck_patch | (hair_mask & ~skin_mask), round_by)
     level = np.full(canvas.shape, BASE, np.int8)
-    level[light < (0.12 if lady else 0.40)] = SHADE
+    if not lady:                 # on a woman's cheek or chin, a shade looks like a beard
+        level[light < 0.40] = SHADE
     if style == "SCARF":
         fold = canvas.stroke(pen.put(spline([[ear_x - 0.05, 0.55], [ear_x + 0.22, 0.80], [far_edge[:, 0].max() * 0.8, 0.86]], closed=False)), unit * 0.9) & hair_mask
         canvas.paint(fold, hair, DEEP)
@@ -329,10 +330,7 @@ def shade_face(canvas, looks, ramps, pen, flat, skin_mask, unit):
     ear = pen.flat([[-0.53, 0.0, 0.0]])[0]
     lady = looks.woman
     if lady:
-        # Softer: only the edge of the cheek and jaw is in the shade, and a little blush.
-        edge = flat[[132, 58, 172, 136, 150, 149, 176, 148]]
-        inside = edge + np.array([[0.07, 0.0], [0.075, -0.01], [0.07, -0.03], [0.06, -0.045], [0.05, -0.05], [0.04, -0.045], [0.03, -0.035], [0.02, -0.02]])
-        patch(np.vstack([[ear + (-0.12, -0.30)], [ear + (0.03, -0.28)], [ear + (0.05, 0.0)], inside, edge[::-1] + (-0.05, 0.12), [ear + (-0.14, 0.2)]]), SHADE)
+        # No shade on the cheek, jaw or chin: only a little blush, and light on the forehead.
         a = np.radians(np.arange(0, 360, 30))
         patch(flat[[50, 205]].mean(axis=0) + (0.015, 0.0) + np.stack([np.cos(a) * 0.088, np.sin(a) * 0.050], axis=1), BASE, ramps["blush"])
         patch(scaled(flat[[107, 336, 297, 10, 67]], flat[151], 0.70, 0.55) + (0.03, 0.0), LIT)
