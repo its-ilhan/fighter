@@ -56,9 +56,10 @@ class Puppet:
         else:
             hair = np.array([np.clip(hair[0], 0.24, 0.85), hair[1] * 1.35, hair[2] * 1.35])
         beard = mix(skin, hair, 0.22 if max(looks.beard, looks.moustache) < 2 else 0.80)
-        r = {"skin": colour.ramp(skin), "hair": colour.ramp(hair, 1.15), "brow": colour.ramp(np.array([0.24, 0.012, 0.012]) if looks.covered or not looks.hair else hair * (0.92, 1, 1)), "beard": colour.ramp(beard),
+        r = {"skin": colour.ramp(skin), "hair": colour.ramp(hair, 1.15), "brow": colour.ramp(np.array([0.24, 0.012, 0.012]) if looks.hair_style in ("SCARF", "NONE") else hair * (0.92, 1, 1)), "beard": colour.ramp(beard),
              "line": np.tile(colour.INK, (5, 1)), "white": [[190, 168, 162], [226, 212, 208], [252, 248, 246], [255, 255, 255], [255, 255, 255]],
-             "iris": colour.ramp(looks.eye_colour), "lip": colour.ramp(mix(skin, [0.56, 0.10, 0.045], 0.42)),
+             "iris": colour.ramp(looks.eye_colour), "lip": colour.ramp(mix(skin, [0.55, 0.165, 0.045], 0.62) if looks.woman else mix(skin, [0.56, 0.10, 0.045], 0.42)),
+             "blush": colour.ramp(mix(skin, [0.68, 0.145, 0.045], 0.30)), "band": colour.ramp(looks.top_cloth.colours[0]),
              "mouth": colour.ramp([0.36, 0.10, 0.04]), "frame": np.tile(np.array([52, 40, 38], np.uint8), (5, 1)),
              "glint": np.tile(np.array([128, 104, 92], np.uint8), (5, 1)), "shoe": colour.ramp(looks.shoe)}
         light_shoe = looks.shoe[0] > 0.80
@@ -79,7 +80,8 @@ class Puppet:
             if m is None:
                 m = next(iter(cloth.maps.values()))
             rows = np.clip(self.row, 0, 1) * (m.shape[0] - 1)
-            cols = (np.clip(across / np.maximum(half, 0.5), -1, 1) * 0.5 + 0.5) * (m.shape[1] - 1)
+            cols = across / np.maximum(half, 0.5) * 0.5 + 0.5
+            cols = (1 - np.abs(cols % 2 - 1)) * (m.shape[1] - 1)          # wider than the photo: mirrored
             return ramp[m[rows.round().astype(int), cols.round().astype(int)]]
         p = cloth.period
         wide = np.clip(cloth.line_share * p, 1.0, p * 0.45)
@@ -178,9 +180,14 @@ class Puppet:
         line, _ = self.limb(canvas, (s, e, w), None, dark)
         cloth = np.concatenate([rows(up, t) * np.interp(t, [0, 0.25, 1], [1.10, 1.14, 1.0]), rows(fore, t[1:]) * np.interp(t[1:], [0, 0.3, 1], [1.10, 1.08, 0.96])])
         # Bare arms have muscles: shoulder, biceps, then a full forearm and a thin wrist.
-        base = np.clip(np.median(up) * 0.92, 4.4, 7.4) * self.z
-        bare = np.concatenate([base * np.interp(t, [0, 0.18, 0.5, 0.85, 1], [1.12, 1.16, 1.04, 0.84, 0.82]),
-                               base * np.interp(t[1:], [0, 0.28, 0.7, 1], [0.84, 0.92, 0.70, 0.58])])
+        if looks.woman:
+            base = np.clip(np.median(up) * 0.80, 4.0, 6.2) * self.z
+            cloth = cloth * 0.88
+            bare = np.concatenate([base * np.interp(t, [0, 0.2, 0.6, 1], [1.08, 1.06, 0.92, 0.84]), base * np.interp(t[1:], [0, 0.28, 0.7, 1], [0.84, 0.88, 0.70, 0.60])])
+        else:
+            base = np.clip(np.median(up) * 0.92, 4.4, 7.4) * self.z
+            bare = np.concatenate([base * np.interp(t, [0, 0.18, 0.5, 0.85, 1], [1.12, 1.16, 1.04, 0.84, 0.82]),
+                                   base * np.interp(t[1:], [0, 0.28, 0.7, 1], [0.84, 0.92, 0.70, 0.58])])
         far = np.concatenate([t, 1 + t[1:]])
         sleeve = looks.sleeve
         cloth_part = far <= sleeve + 1e-6
@@ -250,7 +257,7 @@ class Puppet:
         if up[1] > 0:
             up = -up
         c = hand - d * 0.4 * self.z
-        z = 6.0 * self.z
+        z = (5.3 if self.looks.woman else 6.0) * self.z
         shape = np.array([(-1.02, 0.62), (-0.35, 0.90), (0.38, 0.92), (0.90, 0.66), (1.02, 0.10), (0.92, -0.52), (0.50, -0.90), (-0.20, -0.92), (-0.80, -0.70), (-1.10, -0.10)])
         put = lambda q: c + np.asarray(q, float)[:, :1] * d * z + np.asarray(q, float)[:, 1:] * up * z
         mask = canvas.fill(spline(put(shape))) | canvas.tube(np.array([wrist, c]), np.array([3.4 * self.z, 4.0 * self.z]))
@@ -279,6 +286,9 @@ class Puppet:
         cloth = np.concatenate([rows(thigh, t) * np.interp(t, [0, 0.3, 1], [1.12, 1.12, 1.0]), rows(shin, t[1:]) * np.interp(t[1:], [0, 0.35, 1], [1.08, 1.10, 1.0])])
         cloth[24:29] = np.maximum(cloth[24:29], max(cloth[20], cloth[32]) * 0.98)
         base = np.clip(np.median(thigh) * 0.92, 6.2, 9.8) * self.z
+        if looks.woman:
+            cloth = cloth * np.interp(np.linspace(0, 2, len(cloth)), [0, 0.5, 1, 2], [1.02, 0.98, 0.90, 0.88])
+            base = base * 0.95
         bare = np.concatenate([base * np.interp(t, [0, 0.3, 0.8, 1], [1.10, 1.10, 0.84, 0.78]), base * np.interp(t[1:], [0, 0.32, 0.75, 1], [0.76, 0.80, 0.54, 0.46])])
         return (h, k, a), line, cloth, bare, np.concatenate([t, 1 + t[1:]])
 
@@ -372,16 +382,25 @@ class Puppet:
 
     def drape(self, canvas, p, hem):
         """The mask of cloth that hangs around both legs."""
-        points = []
+        points, legs = [], np.zeros(canvas.shape, bool)
         for side in "nf":
             _, line, width, _, far = self.leg_shape(canvas, p, side)
+            part = far <= max(0.15, hem - 0.30)          # the hem itself stays straight
+            legs |= canvas.tube(line[part], width[part] * 1.04)
             for q in np.linspace(0, hem, 7):
                 i = int(np.abs(far - q).argmin())
                 d = unit(line[min(i + 1, len(line) - 1)] - line[max(i - 1, 0)])
                 s = np.array([-d[1], d[0]]) * width[i] * (1.05 + 0.16 * q)
                 points += [line[i] + s, line[i] - s]
         hull = cv2.convexHull(np.array(points, np.float32))[:, 0]
-        return canvas.fill(hull)
+        return canvas.fill(hull) | legs | self.pelvis(canvas, p)
+
+    def pelvis(self, canvas, p):
+        n, f = self.place(p["n_hip"]), self.place(p["f_hip"])
+        middle = (n + f) / 2
+        up = unit((self.place(p["n_shoulder"]) + self.place(p["f_shoulder"])) / 2 - middle)
+        build = np.clip(np.median(self.looks.widths["thigh"]) / 8.4, 0.85, 1.18)
+        return canvas.tube(np.array([n * 0.9 + middle * 0.1, middle + up * 3 * self.z, f * 0.9 + middle * 0.1]), np.array([8.0, 9.0, 7.4]) * self.z * build)
 
     def skirt(self, canvas, p, hem, ramp, cloth, part):
         """A lungi, sari or skirt."""
@@ -431,6 +450,10 @@ class Puppet:
         turned = np.clip(spread / (14.7 * self.z), 0.72, 1.04)
         half = np.interp(ts, [FROM, 0.0, 0.10, 0.34, 0.68, 0.95, 1.1, TO], [0.50, 1.00, 1.08, 1.03, 0.84, 0.86, 0.90, 0.92])
         shape = np.clip(own / np.maximum(np.interp(0.3, ts, own), 0.4), 0.8, 1.25)
+        if looks.woman:
+            # Narrow shoulders and waist, wider hips.
+            half = np.interp(ts, [FROM, 0.0, 0.10, 0.30, 0.62, 0.92, 1.1, TO], [0.46, 0.90, 0.98, 0.94, 0.74, 0.92, 1.00, 1.00])
+            shape = shape * 0.6 + 0.4
         half = half * (0.55 + 0.45 * shape) * 16.2 * build * self.z * np.interp(ts, [0, 1], [turned, turned * 0.5 + 0.48])
         if looks.hem > 0.12:
             half = half * np.interp(ts, [0.4, 0.7, 1.1], [1.0, 1.10, 1.16])      # long shirts hang straight
@@ -455,7 +478,7 @@ class Puppet:
         head, crown = self.place(p["head"]), self.place(p["crown"])
         up = unit(crown - head)
         chin = head - up * 8.5 * self.z
-        neck = canvas.tube(np.array([at(0.06, 0), at(-0.10, 0.5 * self.z), chin + up * 5 * self.z]), np.array([5.6, 5.0, 4.7]) * self.z)
+        neck = canvas.tube(np.array([at(0.06, 0), at(-0.10, 0.5 * self.z), chin + up * 5 * self.z]), np.array([4.8, 4.1, 3.9] if looks.woman else [5.6, 5.0, 4.7]) * self.z)
         canvas.outline(mask | neck, self.line * 1.25)
         canvas.paint(neck, r["skin"], SHADE)
 
@@ -472,7 +495,7 @@ class Puppet:
         t = v @ down / tall
         a = level
         across = (v @ a) / self.z
-        self.row = np.clip((t - FROM) / (TO - FROM), 0, 1)
+        self.row = 1 - np.abs(1 - np.clip((t - FROM) / (TO - FROM), 0, 2))       # below the hips it goes back up
         colours = np.zeros(canvas.shape, np.int16)
         colours[ys, xs] = self.pattern(canvas, looks.top_cloth, r["top"], t * 33.0, across, 12.0 * build, "torso")
         canvas.outline(mask, self.line * 0.8, ~neck)
@@ -514,10 +537,20 @@ class Puppet:
         """The smallest view that holds the whole fighter, hair and shoes included."""
         joints = np.array([v for k, v in pose.items() if k not in ("order", "look")], float)
         low, high = joints.min(axis=0), joints.max(axis=0)
-        hair = 14 if self.looks.hair_long else 0
-        left, right = int(low[0] - 17 - hair), int(high[0] + 17)
-        bottom, top = int(low[1] - 14 - hair), int(high[1] + 17)
+        hair = {"LONG": 17, "PONYTAIL": 20, "SHOULDER": 8, "BUN": 8}.get(self.looks.hair_style, 0)
+        left, right = int(low[0] - 17 - hair), int(high[0] + 17 + hair // 2)
+        bottom, top = int(low[1] - 14 - hair), int(high[1] + 17 + hair // 3)
         return (left, top, right - left, top - bottom)
+
+    def joints(self, pose):
+        """The stance, with a woman's narrower shoulders. Hands and feet stay where the
+        hitboxes are."""
+        p = {k: np.array(v, float) for k, v in pose.items() if k not in ("order", "look")}
+        if self.looks.woman:
+            for a, b, strength in (("n_shoulder", "f_shoulder", 0.13), ("n_hip", "f_hip", 0.0)):
+                middle = (p[a] + p[b]) / 2
+                p[a], p[b] = mix(p[a], middle, strength), mix(p[b], middle, strength)
+        return p
 
     def draw(self, pose, mood="calm", view=None, zoom=ZOOM, only=None):
         looks = self.looks
@@ -525,7 +558,8 @@ class Puppet:
         canvas = Canvas(int(self.view[2] * zoom), int(self.view[3] * zoom))
         canvas.origin = self.view[:2]
         self.colours(canvas)
-        p = {k: np.array(v, float) for k, v in pose.items() if k not in ("order", "look")}
+        p = self.joints(pose)
+        canvas.ground = self.place((0, -3.2))[1]
         order = list(pose.get("order", ["far_leg", "pelvis", "near_leg", "torso", "head", "far_arm", "near_arm"]))
         if looks.hem > 0.12 or looks.skirt:
             # A long shirt or skirt always goes over the legs, also when lying down.
@@ -534,13 +568,6 @@ class Puppet:
             order = [k for k in order[:last + 1] if k not in late] + late + order[last + 1:]
         joined = max(order.index("pelvis"), order.index("near_leg"))
         after_legs = max(order.index(k) for k in ("pelvis", "near_leg", "far_leg"))
-
-        def pelvis():
-            n, f = self.place(p["n_hip"]), self.place(p["f_hip"])
-            middle = (n + f) / 2
-            up = unit((self.place(p["n_shoulder"]) + self.place(p["f_shoulder"])) / 2 - middle)
-            build = np.clip(np.median(looks.widths["thigh"]) / 8.4, 0.85, 1.18)
-            return canvas.tube(np.array([n * 0.9 + middle * 0.1, middle + up * 3 * self.z, f * 0.9 + middle * 0.1]), np.array([8.0, 9.0, 7.4]) * self.z * build)
 
         def head():
             base, crown = self.place(p["head"]), self.place(p["crown"])
@@ -552,7 +579,7 @@ class Puppet:
             if step == "far_leg":
                 self.leg(canvas, p, "f")
             elif i == joined:
-                self.leg(canvas, p, "n", pelvis())
+                self.leg(canvas, p, "n", self.pelvis(canvas, p))
             elif step == "torso":
                 self.torso(canvas, p)
             elif step == "head":

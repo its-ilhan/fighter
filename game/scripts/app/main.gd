@@ -34,6 +34,7 @@ var last_colours := [0, 1]
 
 func _ready() -> void:
 	Settings.load_file()
+	AvatarStore.forget_guests()
 	add_child(Sound.new())
 	add_child(layer)
 	toast_layer.layer = 10
@@ -79,6 +80,10 @@ func _close_all() -> void:
 	pages.clear()
 
 
+func _exit_tree() -> void:
+	AvatarStore.forget_guests()
+
+
 func quit() -> void:
 	get_tree().quit()
 
@@ -91,20 +96,23 @@ func quit() -> void:
 #   fighters one fighter id for each player, "" is the mannequin
 
 func start_select(config: Dictionary) -> void:
+	var again := config.has("fighters")
 	var next := config.duplicate()
 	next["colours"] = next.get("colours", last_colours)
 	next["fighters"] = next.get("fighters", Settings.fighters).map(
 		func(id: String) -> String: return id if AvatarStore.exists(id) else "")
 	PlayerInput.solo = next["mode"] != "versus"
-	open("select", {"config": next})
+	open("select", {"config": next, "again": again})
 
 
 func start_match(config: Dictionary, replay: RefCounted = null, results: Dictionary = {}) -> void:
 	_close_all()
 	last_colours = config["colours"]
-	if Settings.fighters != config["fighters"]:
-		Settings.fighters = config["fighters"].duplicate()
-		Settings.save_file()
+	for player in 2:
+		# The title page shows the last fighters, but not somebody who isn't saved.
+		if not AvatarStore.is_guest(config["fighters"][player]):
+			Settings.fighters[player] = config["fighters"][player]
+	Settings.save_file()
 	PlayerInput.solo = config["mode"] != "versus"
 	var game := MATCH.instantiate()
 	game.app = self
@@ -165,7 +173,9 @@ func _input(event: InputEvent) -> void:
 		apply_screen()
 		Settings.save_file()
 		return
-	if pages.is_empty() or top().on_event(event):
+	if pages.is_empty():
+		return
+	if (top().has_method("mouse_back") and top().mouse_back(event)) or top().on_event(event):
 		return
 	var action := MenuInput.read(event)
 	if action[0] != "":

@@ -19,23 +19,35 @@ If the game opens small inside the Godot window, turn that off in
 Once per computer: double-click `setup_avatars.bat`. It downloads about 250 MB into
 `pipeline/.venv` and `pipeline/models`, and ends with "It works".
 
-Then, in the game: **Fighters**, the **+** box, **Use a phone**.
+Then, in the game, choose **2 Players**, **Vs Computer** or **Training**. The screen
+splits in two, one half for each side, and both players can do this at the same time:
 
-1. Put the phone on the same Wi-Fi as the laptop and scan the code. The first time,
-   Windows asks about Python and the network: click **Allow**.
-2. Take one photo of somebody who faces the camera, whole body, arms a little away from
-   the body. The light doesn't have to be good.
-3. After a few seconds the game asks "Is this you?". Glasses, beard, skin tone and the
-   colours of the clothes can be changed there. Then save.
+1. **Take my photo**, then **Male** or **Female**: the face, hair and build are drawn
+   differently.
+2. Use the laptop's camera, a phone, or a photo on this computer. Face the camera, from
+   head to shoes. With the laptop's camera you can stand anywhere: the picture follows
+   you and says when something is missing. The outline is only an example. The light
+   doesn't have to be good. Two people in front of one camera each get their own picture,
+   and one press starts the timer for both.
+3. After a few seconds the game asks "Is this you?". Male or female, hair, glasses, beard,
+   skin tone, a short or long shirt, trousers, shorts or a skirt, and all colours can be
+   changed there.
+4. **Save and play** also keeps the avatar for later. **Play, don't save** forgets it when
+   the game closes.
 
-**If the page doesn't open on the phone**
+Or pick one of the **Saved avatars**, or **No avatar**. **Avatars** in the main menu is
+the gallery: add, rename and delete.
 
+**With a phone.** Windows keeps phones out until you allow them, once. The game offers
+this by itself (**Allow phones**, then **Yes** when Windows asks), or double-click
+`allow_phones.bat`. It only lets devices on your own network reach the game's own copy of
+Python, on ports 8720 to 8749. To undo it, run `allow_phones.bat undo`. If the page still
+doesn't open:
+
+- The phone must be on the same Wi-Fi as the laptop, not on mobile data.
 - Some public and university Wi-Fi keeps devices apart. Turn on **Mobile hotspot** in
-  Windows and connect the phone to that, then start again and press left or right on
-  the code page to try the other address.
-- If you clicked Cancel on the Windows message: open **Allow an app through Windows
-  Firewall** and tick both boxes for Python.
-- Or choose **Use this laptop's camera**, which needs no phone and no Wi-Fi.
+  Windows, connect the phone to that, and take a new code.
+- Or use the laptop's camera, which needs no phone and no Wi-Fi.
 
 **Where things are kept.** A photo is only in the laptop's memory for a few seconds, and
 is never saved or sent anywhere else. Finished fighters are in
@@ -62,7 +74,9 @@ which move). To try one photo without the game, from the `pipeline` folder:
 
 ## Controls
 
-Every key and button can be changed in **Settings > Change controls**.
+Every key and button can be changed in **Settings > Change controls**. Menus also work
+with the mouse: **< Back** at the top left or the right button goes back, and **<** and
+**>** next to a value change it.
 
 | | Player 1 | Player 2 | Gamepad |
 | --- | --- | --- | --- |
@@ -139,14 +153,15 @@ It should end with `OK`.
 | --- | --- |
 | `game/scripts/core` | The rules of the fight, in whole numbers only. No drawing |
 | `game/scripts/view` | Drawing the match |
-| `game/scripts/avatars` | Saved fighters, and starting the photo helper |
+| `game/scripts/avatars` | Saved avatars, the photo booth, and starting the photo helper |
 | `game/scripts/screens` | Every menu page |
 | `game/scripts/app` | Starts the game, settings and sound |
 | `game/scripts/input` | Keyboard and gamepad |
 | `game/scripts/cpu` | The computer opponent |
 | `game/tests` | Automatic checks, including the replay test |
 | `pipeline/avatar` | Photo to fighter, see above |
-| `backend/server.py` | The photo helper: runs only while the New fighter page is open |
+| `backend/server.py` | The photo helper: runs only while somebody can take a photo |
+| `backend/allow_phones.py` | What `allow_phones.bat` changes in the Windows firewall |
 | `capture-web` | The page the phone opens |
 | `tools` | Makes the mannequin and the placeholder sounds |
 | `docs` | Notes |

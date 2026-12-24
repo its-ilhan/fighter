@@ -31,6 +31,19 @@ func on_action(action: String, _player: int) -> void:
 		app.pop()
 
 
+func on_event(event: InputEvent) -> bool:
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		on_action("up" if event.button_index == MOUSE_BUTTON_WHEEL_UP else "down", 0)
+		return true
+	if event is InputEventMouse:
+		for i in data.moves.size():
+			if i != index and Rect2(20, 54 + i * 17, 410, 17).has_point(mouse_at(event)):
+				index = i
+				play_clock = 0
+				Sound.play("move")
+	return false
+
+
 func _physics_process(delta: float) -> void:
 	super(delta)
 	play_clock += 1
@@ -58,7 +71,7 @@ func _draw() -> void:
 	Ui.center(self, TIPS.get(move["id"], ""), 284, Ui.GREEN)
 	Ui.center(self, "COMBO: LIGHT, THEN HEAVY, THEN CHARGE", 304, Ui.CREAM)
 	Ui.center(self, "DOUBLE-TAP FORWARD TO RUN", 318, Ui.CREAM)
-	Ui.center(self, "UP / DOWN: LOOK    ESC: BACK", 346, Ui.GREY)
+	Ui.center(self, "UP / DOWN OR MOUSE: LOOK    ESC: BACK", 346, Ui.GREY)
 
 
 func _short(how: String) -> String:

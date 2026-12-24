@@ -1,29 +1,17 @@
 """People drawn with simple shapes, so the avatar maker can be tested without anybody's
 photo. Their joints and faces are known, so no body model is needed either."""
-import json
-from pathlib import Path
-
 import cv2
 import numpy as np
 
 from avatar.looks import BROW, EYE, LIPS, OVAL
-from avatar.photo import Photo
+from avatar.photo import Photo, plain_face
 
 H, W = 1200, 760
 WALL = (214, 218, 222)
 
 
-def plain_face():
-    """An average face of nobody in particular: 468 points, x right, y down.
-
-    It is the canonical face model of MediaPipe (Apache License 2.0).
-    """
-    p = np.array(json.loads((Path(__file__).parent / "plain_face.json").read_text()))
-    return np.stack([p[:, 0], -p[:, 1], -p[:, 2]], axis=1)
-
-
 def person(skin=(110, 150, 200), hair=(28, 26, 30), hair_length=0.0, bald=False, scarf=None, beard=False, top=(60, 60, 200), stripes=None,
-           bottom=(120, 70, 40), checks=None, sleeve=2.0, leg=2.0, hem=0.0, lungi=False, shoe=(240, 240, 240), sandals=False, wide=1.0):
+           bottom=(120, 70, 40), checks=None, sleeve=2.0, leg=2.0, hem=0.0, lungi=False, loose=1.0, shoe=(240, 240, 240), sandals=False, wide=1.0):
     """Colours are blue, green, red. sleeve and leg go to 2, as in the avatar maker."""
     image, mask = np.full((H, W, 3), WALL, np.uint8), np.zeros((H, W), np.uint8)
     x, w = W / 2, 96 * wide
@@ -80,7 +68,7 @@ def person(skin=(110, 150, 200), hair=(28, 26, 30), hair_length=0.0, bald=False,
             line(toe + (-22, 14), toe + (22, 14), 12, shoe)
             line(toe + (0, 4), toe + (-20, -34), 12, shoe)
             line(toe + (0, 4), toe + (20, -34), 12, shoe)
-        limb(p[f"{s}_hip"], p[f"{s}_knee"], ankle, 92 * wide, 74 * wide, 0 if lungi else leg, bottom, checks, True)
+        limb(p[f"{s}_hip"], p[f"{s}_knee"], ankle, 92 * wide * loose, 74 * wide * loose, 0 if lungi else leg, bottom, checks, True)
         line(p[f"{s}_wrist"], p[f"{s}_index"], 32, skin)
         limb(p[f"{s}_shoulder"], p[f"{s}_elbow"], p[f"{s}_wrist"], 62 * wide, 50 * wide, sleeve, top, stripes, False)
     if lungi:
@@ -117,6 +105,7 @@ def person(skin=(110, 150, 200), hair=(28, 26, 30), hair_length=0.0, bald=False,
     return Photo(image, mask.astype(np.float32) / 255, p, {k: 1.0 for k in p}, face)
 
 
+WOMEN = {"long hair, kameez", "scarf", "stripes, blond"}
 PEOPLE = {
     "shirt and jeans": {},
     "t-shirt, shorts, broad": dict(sleeve=0.6, leg=1.05, top=(60, 170, 70), bottom=(70, 70, 75), skin=(58, 82, 128), wide=1.25, shoe=(40, 40, 45)),

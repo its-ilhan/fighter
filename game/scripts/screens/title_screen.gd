@@ -6,18 +6,19 @@ const AvatarStore := preload("res://scripts/avatars/avatar_store.gd")
 
 
 func _ready() -> void:
-	list_top = 150
+	list_top = 148
 	row_width = 180
 	_main_list()
 
 
-func _main_list(at := 0) -> void:
-	index = at
+func _main_list(start := 0) -> void:
+	index = start
+	back_label = ""
 	items = [
 		{"label": "2 PLAYERS", "go": func() -> void: app.start_select({"mode": "versus"})},
 		{"label": "VS COMPUTER", "go": _level_list},
 		{"label": "TRAINING", "go": func() -> void: app.start_select({"mode": "training"})},
-		{"label": "FIGHTERS", "go": func() -> void: app.open("fighters")},
+		{"label": "AVATARS", "go": func() -> void: app.open("fighters")},
 		{"label": "MOVES", "go": func() -> void: app.push("moves")},
 		{"label": "SETTINGS", "go": func() -> void: app.push("settings")},
 		{"label": "QUIT", "go": func() -> void: app.quit()},
@@ -26,6 +27,7 @@ func _main_list(at := 0) -> void:
 
 func _level_list() -> void:
 	items = []
+	back_label = "BACK"
 	for i in Cpu.LEVEL_NAMES.size():
 		items.append({"label": Cpu.LEVEL_NAMES[i],
 			"go": func() -> void: app.start_select({"mode": "cpu", "level": i})})

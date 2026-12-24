@@ -8,12 +8,19 @@ var config := {}
 
 
 func _ready() -> void:
+	back_label = ""
 	Sound.play("bell")
 
 
 func on_action(action: String, _player: int) -> void:
 	if action in ["ok", "start"] and clock > 15:
 		clock = LENGTH
+
+
+func on_event(event: InputEvent) -> bool:
+	if event is InputEventMouseButton and event.pressed:
+		on_action("ok", 0)
+	return false
 
 
 func _physics_process(delta: float) -> void:

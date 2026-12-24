@@ -5,6 +5,7 @@ var game: Node2D   # match.gd
 
 
 func _ready() -> void:
+	back_label = ""        # "keep playing" is the first line
 	list_top = 100
 	row_height = 19
 

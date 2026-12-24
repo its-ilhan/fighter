@@ -26,7 +26,8 @@ SKULL = {"y": -0.26, "wide": 0.545, "tall": 0.63, "deep": 0.69, "z": -0.06}
 class Looks:
     """Plain values only, so they can be kept after the photo is gone."""
 
-    def __init__(self):
+    def __init__(self, woman=False):
+        self.woman = woman       # decides the build, the face and how hair is drawn
         self.guessed = []        # things the photo didn't show
 
 
@@ -110,7 +111,7 @@ def find_hair(photo, middle, wide, tilt):
     skin_seed = np.zeros_like(face)
     for i in CHEEKS + [4, 5, 195, 151, 9]:
         cv2.circle(skin_seed, tuple(face2[i].astype(int)), 5, 1, -1)
-    skin_seed = (skin_seed > 0) & (person > 0.8)
+    skin_seed = (skin_seed > 0) & ((person > 0.8) | (face > 0))
     crown = (person > 0.85) & (ys < top - 5) & (np.abs(xs - 130) < 45)
     info = {"crop": crop, "person": person, "face": face, "chin": chin, "top": top, "brow": brow, "points": face2, "skin": skin_seed}
     skin_lab = np.median(lab[skin_seed], axis=0) if skin_seed.any() else np.array([0.6, 0.04, 0.06])
@@ -126,7 +127,10 @@ def find_hair(photo, middle, wide, tilt):
     seeds = np.full(person.shape, cv2.GC_PR_BGD, np.uint8)
     seeds[(to_hair < to_skin) & (person > 0.5)] = cv2.GC_PR_FGD
     neck = (np.abs(xs - 130) < 30) & (ys > chin - 4)
-    seeds[neck] = cv2.GC_BGD
+    under = neck & (ys > chin + 6) & (ys < chin + 26) & (person > 0.8)
+    wrapped = under.sum() > 50 and np.mean(to_hair[under] < to_skin[under]) > 0.75 and np.median(to_hair[under]) < 0.10
+    if not wrapped:                       # a head scarf goes on under the chin
+        seeds[neck] = cv2.GC_BGD
     lower_face = (face > 0) & (ys > brow + 6)
     seeds[lower_face] = cv2.GC_BGD
     seeds[person < 0.35] = cv2.GC_BGD
@@ -149,6 +153,33 @@ def find_hair(photo, middle, wide, tilt):
     info["hair_lab"] = np.median(lab[hair], axis=0) if hair.sum() > 100 else hair_lab
     info["lab"], info["skin_lab"] = lab, skin_lab
     return hair, info
+
+
+STYLES = {False: ("SHORT", "LONG", "SCARF", "NONE"), True: ("LONG", "SHOULDER", "PONYTAIL", "BUN", "SHORT", "SCARF")}
+
+
+def no_hair(looks):
+    """What is drawn when the photo shows no hair and the player chooses some anyway."""
+    looks.hair_long, looks.covered, looks.one_side = 0.0, False, False
+    looks.hair_colour = np.array([0.24, 0.0, 0.0])
+    looks.hair_thick = np.where(np.abs(ANGLES) < np.radians(100), 0.10, 0.06)
+    x = np.arange(-46, 47, 4) / 100
+    looks.hairline = np.stack([x, -0.50 + 0.9 * x ** 2], axis=1)
+    looks.hair_shine, looks.hair_mask = np.full((260, 260), 120, np.uint8), np.zeros((260, 260), np.uint8)
+
+
+def hair_style(looks):
+    """The nearest of the drawn hair styles."""
+    if looks.covered:
+        return "SCARF"
+    if not looks.woman:
+        return "NONE" if not looks.hair else "LONG" if looks.hair_long else "SHORT"
+    if looks.hair_long:
+        return "LONG" if looks.hair_long > 0.80 else "SHOULDER"
+    if looks.hair and np.median(looks.hair_thick[np.abs(ANGLES) < np.radians(80)]) > 0.42:
+        return "SHORT"                       # curls that stand out all around
+    # No hair beside the neck: it is tied at the back.
+    return "PONYTAIL"
 
 
 def measure_hair(looks, hair, info):
@@ -201,15 +232,18 @@ def measure_hair(looks, hair, info):
             down = (gap[0] if len(gap) else len(column)) - 20
             # Hair that goes on behind the shoulder is longer than what can be seen.
             if len(gap) and down > 4 and info["person"][min(chin + down + 6, 419), 130 + way * x] > 0.6:
-                down = max(down, 75)
+                down = max(down, 62)
             best = max(best, down)
         lengths.append(best)
     looks.hair_long = float(max(lengths) / 100) if min(lengths) > 4 and max(lengths) > 18 else 0.0
+    looks.debug_lengths = lengths
     # A scarf that also covers the neck has the same colour under the chin.
     neck = info["lab"][chin + 8:chin + 24, 116:144].reshape(-1, 3)
     near = np.linalg.norm((neck - info["hair_lab"]) * (1.0, 1.6, 1.6), axis=1) < np.linalg.norm((neck - info["skin_lab"]) * (1.0, 1.6, 1.6), axis=1)
     looks.debug_cover = (round(float(near.mean()), 2), lengths, round(float(np.linalg.norm(np.median(neck, axis=0) - info["hair_lab"])), 3))
-    looks.covered = bool(near.mean() > 0.8 and max(lengths) > 4 and min(lengths) > -19 and looks.debug_cover[2] < 0.09)
+    bare = np.linalg.norm((info["hair_lab"] - info["skin_lab"]) * (1.0, 1.6, 1.6)) < 0.12        # fair hair on fair skin
+    under = hair[chin + 8:chin + 24, 116:144].mean() > 0.6
+    looks.covered = bool(under and not bare and near.mean() > 0.8 and max(lengths) > 4 and min(lengths) > -19 and looks.debug_cover[2] < 0.09)
     if looks.covered:
         looks.hair_long = 0.0
     looks.hair_colour = info["hair_lab"]
@@ -235,12 +269,10 @@ def skin_of(photo):
 
 
 def measure_skin(looks, photo):
-    """How light the skin is. After the repair, black and white are the same in every
-    photo, so the lightness of the face can be compared between photos."""
-    levels = [tone[0] for tone in colour.SKIN]
-    # The lit part of a face is lighter than the skin's own tone.
-    L = skin_of(photo)[0]
-    looks.skin = float(np.interp(L - 0.16 * max(0.0, L - 0.30), levels, range(len(levels))))
+    """How light the skin is: 0 is the deepest tone, 8 the lightest."""
+    light, sure = photo.skin_level
+    tone = float(np.interp(light, [0.45, 0.55, 0.62, 0.70, 0.78, 0.85, 0.93], [1.2, 2.5, 3.6, 4.5, 5.6, 6.8, 7.6]))
+    looks.skin = 4.5 + (tone - 4.5) * sure
 
 
 def measure_beard(looks, info):
@@ -260,6 +292,8 @@ def measure_beard(looks, info):
     jaw = darkness([f[i] for i in (135, 364, 210, 430, 192, 416)])
     level = lambda d: 0 if d < 0.17 else (1 if d < 0.42 else 2)
     looks.beard, looks.moustache = level(chin * 0.6 + jaw * 0.4), level(lip)
+    if looks.woman:
+        looks.beard = looks.moustache = 0          # what looks like one is a shadow
     looks.debug_beard = (round(chin, 2), round(lip, 2), round(jaw, 2))
 
 
@@ -328,9 +362,9 @@ def measure_head(looks, photo):
     if "lab" not in info:
         info["lab"] = colour.to_lab(cv2.GaussianBlur(info["crop"], (0, 0), 1.2)).astype(np.float32)
         info["skin_lab"] = np.median(info["lab"][info["skin"]], axis=0)
-    looks.hair_long, looks.covered = 0.0, False
-    looks.hair_colour = np.array([0.24, 0.0, 0.0])
+    no_hair(looks)
     measure_hair(looks, hair, info)
+    looks.hair_style = hair_style(looks)
     measure_skin(looks, photo)
     measure_beard(looks, info)
     measure_glasses(looks, photo, middle, wide, tilt)

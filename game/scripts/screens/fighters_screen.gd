@@ -1,5 +1,5 @@
 extends "res://scripts/screens/menu_screen.gd"
-## All saved fighters: make a new one, rename or delete.
+## The avatar gallery: everybody who was saved. Make a new one, rename or delete.
 
 const AvatarStore := preload("res://scripts/avatars/avatar_store.gd")
 const COLUMNS := 6
@@ -37,9 +37,9 @@ func _close_menu() -> void:
 	items = []
 
 
-func _open_menu(id: String, at := 0) -> void:
+func _open_menu(id: String, start := 0) -> void:
 	opened = id
-	index = at
+	index = start
 	items = [
 		{"label": "RENAME", "go": _start_typing},
 		{"label": "DELETE", "go": _ask_delete},
@@ -84,11 +84,19 @@ func on_event(event: InputEvent) -> bool:
 		elif event is InputEventJoypadButton and event.pressed:
 			typing = false
 		return true
-	if opened != "":
-		return super(event)
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		if opened == "":
+			on_action("up" if event.button_index == MOUSE_BUTTON_WHEEL_UP else "down", 0)
+		return true
+	if opened != "" and super(event):
+		return true
 	if event is InputEventMouseMotion or (event is InputEventMouseButton and event.pressed):
 		for i in fighters.size() + 1:
-			if _cell(i).has_point(event.position):
+			if _cell(i).has_point(mouse_at(event)):
+				if opened != "":
+					if event is not InputEventMouseButton:
+						return true
+					_close_menu()
 				if i != chosen:
 					chosen = i
 					Sound.play("move")
@@ -137,7 +145,7 @@ func _cell(i: int) -> Rect2:
 
 func _draw() -> void:
 	Ui.backdrop(self, 250)
-	Ui.center(self, "FIGHTERS", 48, Ui.GOLD, 24)
+	Ui.center(self, "AVATARS", 48, Ui.GOLD, 24)
 	for i in fighters.size() + 1:
 		var cell := _cell(i)
 		if cell.size.x == 0:
@@ -149,7 +157,7 @@ func _draw() -> void:
 		else:
 			AvatarStore.skin(fighters[i - 1]).draw_face(self, cell.position + Vector2(10, 10), Ui.COLOURS[0])
 	if chosen == 0:
-		Ui.center(self, "NEW FIGHTER", 176, Ui.GOLD, 16, list_middle)
+		Ui.center(self, "NEW AVATAR", 176, Ui.GOLD, 16, list_middle)
 		Ui.center(self, "MADE FROM ONE PHOTO", 200, Ui.CREAM, 8, list_middle)
 	else:
 		var id: String = fighters[chosen - 1]

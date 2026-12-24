@@ -43,15 +43,23 @@ func _choose() -> void:
 		app.pop()
 
 
+func mouse_leave() -> void:
+	if waiting:
+		waiting = false
+		Sound.play("back")
+	else:
+		super()
+
+
 func on_event(event: InputEvent) -> bool:
 	if waiting:
 		return _catch(event)
 	if event is InputEventMouseMotion or (event is InputEventMouseButton and event.pressed):
-		var at := Vector2(floorf((event.position.x - LEFT) / WIDTH), floorf((event.position.y - TOP) / HEIGHT))
-		if at.y >= 0 and at.y < Settings.ACTIONS.size() + 2 and event.position.x > 20:
-			row = int(at.y)
-			if row < Settings.ACTIONS.size() and at.x >= 0 and at.x < 4:
-				column = int(at.x)
+		var cell := Vector2(floorf((event.position.x - LEFT) / WIDTH), floorf((event.position.y - TOP) / HEIGHT))
+		if cell.y >= 0 and cell.y < Settings.ACTIONS.size() + 2 and event.position.x > 20:
+			row = int(cell.y)
+			if row < Settings.ACTIONS.size() and cell.x >= 0 and cell.x < 4:
+				column = int(cell.x)
 			if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 				_choose()
 		return true

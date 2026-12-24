@@ -37,6 +37,7 @@ func _initialize() -> void:
 		test_training()
 		test_random_matches()
 		test_saved_fighters()
+		await test_mouse()
 	print("\n%d checks passed, %d failed" % [passed, failed])
 	quit(1 if failed > 0 else 0)
 
@@ -435,3 +436,51 @@ func test_saved_fighters() -> void:
 	AvatarStore.delete(id)
 	check(not AvatarStore.exists(id) and AvatarStore.ids() == before, "a deleted fighter is gone")
 	check(AvatarStore.skin(id) == FighterSkin.mannequin(), "the mannequin stands in for a missing fighter")
+	DirAccess.make_dir_recursive_absolute(from)
+	for file in ["body.png", "frames.json"]:
+		DirAccess.copy_absolute(ProjectSettings.globalize_path("res://art/mannequin/" + file), from.path_join(file))
+	id = AvatarStore.add(from, "GUEST", false)
+	check(AvatarStore.is_guest(id) and AvatarStore.skin(id) != FighterSkin.mannequin() and AvatarStore.name_of(id) == "GUEST", "somebody who isn't saved can still play")
+	check(AvatarStore.ids() == before, "but is not in the gallery")
+	AvatarStore.forget_guests()
+	check(not AvatarStore.exists(id), "and is forgotten when the game closes")
+
+
+## Opens the real menus and uses only the mouse.
+func test_mouse() -> void:
+	var app: Node = load("res://scenes/main.tscn").instantiate()
+	root.add_child(app)
+	await process_frame
+	_click(app, app.top()._row(0).get_center())
+	check(app.top().get("sides") != null, "a click on 2 PLAYERS opens the split screen")
+	var sides: Array = app.top().sides
+	for player in 2:
+		var side: Node = sides[player]
+		_click(app, side.global_position + side._row(side.items.size() - 1).get_center())
+		check(side.page == side.Page.READY and side.fighter == "", "player %d can click NO AVATAR" % (player + 1))
+	var colour: int = app.top().picks[1]
+	var row: Rect2 = sides[1]._row(1)
+	_click(app, sides[1].global_position + Vector2(row.end.x - 14, row.get_center().y))
+	check(app.top().picks[1] != colour, "> next to a value steps forward")
+	var width: float = (sides[1].items[1]["value"].call().length() + 4) * 8.0
+	_click(app, sides[1].global_position + Vector2(row.end.x - 6 - width, row.get_center().y))
+	check(app.top().picks[1] == colour, "< steps back")
+	_click(app, sides[0].global_position + sides[0].back_rect().get_center())
+	check(sides[0].page == sides[0].Page.START and sides[1].page == sides[1].Page.READY, "BACK in one half leaves the other alone")
+	for page in ["select", "fighters", "moves", "settings", "controls", "maker"]:
+		app.open("title")
+		app.push(page, {"config": {"mode": "versus", "fighters": ["", ""]}} if page == "select" else {})
+		await process_frame
+		var shown: Node = app.top()
+		var from: Control = shown.booth if page == "maker" else shown
+		_click(app, from.global_position + from.back_rect().get_center())
+		check(app.top() != shown, "BACK works on the page: " + page)
+	app.free()
+
+
+func _click(app: Node, place: Vector2) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = true
+	event.position = place
+	app._input(event)

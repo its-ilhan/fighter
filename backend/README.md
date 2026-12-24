@@ -1,1 +1,1 @@
-The photo helper. The game starts it by itself while the New fighter page is open.
+The photo helper. The game starts it by itself while somebody can take a photo.

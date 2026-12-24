@@ -30,7 +30,7 @@ pipeline\.venv\Scripts\python.exe pipeline\setup_check.py
 if errorlevel 1 goto failed
 
 echo.
-echo   Done. Start the game and choose FIGHTERS, then the + box.
+echo   Done. Start the game and choose a way to play, then TAKE MY PHOTO.
 echo.
 pause
 exit /b 0

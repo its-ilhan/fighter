@@ -1,16 +1,19 @@
 extends Node
-## Starts the Python photo helper (backend/server.py) and talks to it. It runs only
-## while the "New fighter" page is open, and closes by itself if the game stops.
+## Starts the Python photo helper (backend/server.py) and talks to it. It runs only while
+## somebody can take a photo, and closes by itself if the game stops.
 
 const AvatarStore := preload("res://scripts/avatars/avatar_store.gd")
 const NEW_FOLDER := "user://avatars_new"
 const START_SECONDS := 25.0
+const HELLO_SECONDS := 10.0      # it closes when it hears nothing for a while
 
 enum Setup { READY, NOT_INSTALLED, NO_PROJECT }
 
 var pid := -1
 var port := 0
 var key := ""
+var starting := false
+var quiet := 0.0
 
 
 static func root() -> String:
@@ -31,19 +34,39 @@ static func check() -> Setup:
 	return Setup.READY
 
 
-## Starts the helper. Returns false if it doesn't answer in time.
-func start(local_only: bool) -> bool:
+static func allow_phones() -> void:
+	OS.shell_open(root().path_join("allow_phones.bat"))
+
+
+func _process(delta: float) -> void:
+	if port > 0:
+		quiet += delta
+		if quiet > HELLO_SECONDS:
+			quiet = 0.0
+			ask("hello")
+
+
+## Starts the helper if it isn't running. Returns false if it doesn't answer in time.
+func ensure() -> bool:
+	while starting:
+		await get_tree().process_frame
+	if port == 0:
+		starting = true
+		await _start()
+		starting = false
+	return port > 0
+
+
+func _start() -> void:
 	key = Crypto.new().generate_random_bytes(16).hex_encode()
 	var out := ProjectSettings.globalize_path(NEW_FOLDER)
 	DirAccess.make_dir_recursive_absolute(out)
 	for folder in DirAccess.get_directories_at(NEW_FOLDER):
 		AvatarStore.remove_folder(NEW_FOLDER.path_join(folder))
 	var words := [root().path_join("backend/server.py"), "--out", out, "--key", key]
-	if local_only:
-		words.append("--local")
 	pid = OS.create_process(python(), words)
 	if pid < 0:
-		return false
+		return
 	var note := NEW_FOLDER.path_join("port_%s.txt" % key.left(8))
 	var give_up := Time.get_ticks_msec() + START_SECONDS * 1000
 	while Time.get_ticks_msec() < give_up:
@@ -51,8 +74,7 @@ func start(local_only: bool) -> bool:
 		var text := FileAccess.get_file_as_string(note) if FileAccess.file_exists(note) else ""
 		if text.is_valid_int():
 			port = text.to_int()
-			return true
-	return false
+			return
 
 
 ## Sends one request. The answer holds "status" (0 = no answer), "data" for JSON
@@ -71,7 +93,7 @@ func ask(path: String, body: Variant = null, seconds := 10.0) -> Dictionary:
 	request.queue_free()
 	var bytes: PackedByteArray = reply[3]
 	var data: Variant = {}
-	if not path.ends_with(".jpg"):
+	if not path.contains(".jpg"):
 		data = JSON.parse_string(bytes.get_string_from_utf8())
 	return {"status": reply[1], "data": data if data is Dictionary else {}, "bytes": bytes}
 

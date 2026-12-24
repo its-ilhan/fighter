@@ -13,6 +13,7 @@ const GOLD := Ui.GOLD
 const GREY := Ui.GREY
 const RED := Ui.RED
 const BAR := 250.0
+const PAUSE_BUTTON := Rect2(312, 44, 16, 14)     # for the mouse
 const STATE_NAMES := ["IDLE", "WALK FWD", "WALK BACK", "CROUCH", "BLOCK", "RUN", "PREJUMP", "JUMP",
 	"LAND", "ATTACK", "BLOCKSTUN", "HITSTUN", "LAUNCHED", "THROWING", "HELD", "DOWN", "GETUP", "KO", "WIN"]
 
@@ -99,6 +100,9 @@ func _draw() -> void:
 	if Settings.show_moves and not game.debug and game.replay == null:
 		_draw_controls(284)
 	_draw_messages(sim)
+	draw_rect(PAUSE_BUTTON, Color(0, 0, 0, 0.45))
+	draw_rect(Rect2(PAUSE_BUTTON.position + Vector2(4, 3), Vector2(3, 8)), Color(CREAM, 0.8))
+	draw_rect(Rect2(PAUSE_BUTTON.position + Vector2(9, 3), Vector2(3, 8)), Color(CREAM, 0.8))
 	if game.debug:
 		_draw_debug(sim)
 	if game.replay != null and not game.stepping:

@@ -187,6 +187,12 @@ func on_event(event: InputEvent) -> bool:
 	if not paused:
 		for player: PlayerInput in players:
 			player.notice(event)
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			if hud.PAUSE_BUTTON.grow(4).has_point(event.position):
+				on_action("start", 0)
+			elif over_ticks > 40:
+				on_action("ok", 0)
+			return true
 	if event is InputEventKey and event.pressed:
 		if event.physical_keycode == KEY_TAB and not event.echo:
 			toggle_debug()

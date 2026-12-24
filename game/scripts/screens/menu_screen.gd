@@ -5,6 +5,7 @@ extends "res://scripts/screens/screen.gd"
 ##   go      runs when chosen (optional)
 ##   value   returns the text on the right, for settings (optional)
 ##   change  runs with -1 or 1 for left and right (optional)
+## With the mouse, "<" and ">" next to a value step back and forward.
 
 var items: Array[Dictionary] = []
 var index := 0
@@ -36,13 +37,13 @@ func go_back() -> void:
 	app.pop()
 
 
-func _choose() -> void:
+func _choose(step := 1) -> void:
 	var item := items[index]
 	if item.has("go"):
 		Sound.play("choose")
 		item["go"].call()
 	elif item.has("change"):
-		item["change"].call(1)
+		item["change"].call(step)
 		Sound.play("move")
 
 
@@ -53,14 +54,23 @@ func _row(i: int) -> Rect2:
 func on_event(event: InputEvent) -> bool:
 	if event is InputEventMouseMotion or (event is InputEventMouseButton and event.pressed):
 		for i in items.size():
-			if _row(i).has_point(event.position):
+			if _row(i).has_point(mouse_at(event)):
 				if i != index:
 					index = i
 					Sound.play("move")
 				if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-					_choose()
+					_choose(_side_of_value(i, mouse_at(event).x))
 				return true
 	return false
+
+
+## -1 on the "<" side of a value, 1 anywhere else.
+func _side_of_value(i: int, x: float) -> int:
+	if not items[i].has("value") or not items[i].has("change"):
+		return 1
+	var width: float = (str(items[i]["value"].call()).length() + 4) * 8.0
+	var from_right := _row(i).end.x - 10 - x
+	return -1 if from_right > width / 2 and from_right < width + 12 else 1
 
 
 func draw_items() -> void:

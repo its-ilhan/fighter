@@ -107,19 +107,22 @@ def skin_rows(part, cloth, skin_lab):
     rows = np.median(part[:, part.shape[1] // 5:-part.shape[1] // 5], axis=1)
     to_skin = np.linalg.norm((rows - skin_lab) * weight, axis=1)
     to_cloth = np.linalg.norm((rows - cloth) * weight, axis=1)
-    warm = np.cos(np.arctan2(rows[:, 2], rows[:, 1]) - np.arctan2(skin_lab[2], skin_lab[1])) > 0.70
-    coloured = np.hypot(rows[:, 1], rows[:, 2]) > 0.030          # white trousers are not skin
+    turn = np.arccos(np.clip(np.cos(np.arctan2(rows[:, 2], rows[:, 1]) - np.arctan2(skin_lab[2], skin_lab[1])), -1, 1))
+    strength, usual = np.hypot(rows[:, 1], rows[:, 2]), np.hypot(skin_lab[1], skin_lab[2])
+    warm = turn < np.where(strength > usual * 1.4, 0.60, 0.42)
+    coloured = strength > max(0.030, 0.62 * usual)          # white trousers are not skin
     return ((to_skin < to_cloth) & (to_cloth > 0.045) & warm & coloured).astype(np.float32)
 
 
 def change_point(share):
-    """Where cloth stops and skin starts, for shares of skin along a limb. 1 = never."""
+    """Where cloth stops and skin starts, for shares of skin along a limb, and how well
+    that fits. 1 = never."""
     n = len(share)
     before = np.concatenate([[0], np.cumsum(1 - share)])
     after = np.concatenate([np.cumsum(share[::-1])[::-1], [0]])
     score = before + after
     best = int(score.argmax())
-    return best / n if score[best] > score[n] + n * 0.05 else 1.0
+    return (best / n, score[best] / n) if score[best] > score[n] + n * 0.05 else (1.0, score[n] / n)
 
 
 def flatten(lab, soft):
@@ -187,7 +190,8 @@ class Cloth:
     Stripes and checks are drawn fresh, a print keeps its own map of colours.
     """
 
-    def __init__(self, parts, scale, colours=None, skin_lab=None):
+    def __init__(self, parts, scale, colours=None, skin_lab=None, hands=False):
+        self.hands = hands            # hands may hang in front of this
         self.kind, self.maps, self.period, self.along = "plain", {}, 7.0, True
         if parts is None:
             self.colours = colours
@@ -259,7 +263,13 @@ class Cloth:
             same_hue = np.linalg.norm(raw[k][1:] - raw[main][1:]) < 0.045
             darker = raw[k][0] < raw[main][0]
             arm = skin_lab is not None and is_skin(raw[k], skin_lab) > 0.5 and is_skin(raw[main], skin_lab) < 0.5 and self.share[k] < 0.4
-            keep.append(not arm and busy > (0.80 if same_hue and darker else 0.62 if same_hue else 0.45))
+            if self.hands and skin_lab is not None and self.share[k] < 0.2:
+                turn = np.arctan2(raw[k][2], raw[k][1]) - np.arctan2(skin_lab[2], skin_lab[1])
+                arm |= bool(np.cos(turn) > 0.85 and np.hypot(*raw[k][1:]) > 0.025)
+            # A blot at the end of a leg is a shoe or the hem of the shirt.
+            inside = sum((m == k)[int(len(m) * 0.25):int(len(m) * 0.75)].sum() for m in labels) / max(cells, 1)
+            arm |= self.share[k] < (0.09 if self.hands else 0.04)          # too little to be part of a pattern
+            keep.append(not arm and (inside > 0.2 or self.share[k] > 0.25) and busy > (0.80 if same_hue and darker else 0.62 if same_hue else 0.45))
         keep = np.array(keep)
         new = np.cumsum(keep) - 1
         table = np.array([new[k] if keep[k] else new[main] for k in range(len(keep))], np.uint8)
@@ -314,6 +324,19 @@ class Cloth:
         return best[1][0], best[0][0], best[1][1], best[0][1]
 
 
+def waist_of(torso, shirt, below):
+    """Where the shirt ends on the torso map: trousers can sit high."""
+    if below is None:
+        return 0.72
+    weight, n = np.array([1.0, 1.5, 1.5]), len(torso)
+    if np.linalg.norm((below - shirt) * weight) < 0.12:
+        return 0.72
+    rows = torso[:, 6:-6]
+    trousers = (np.linalg.norm((rows - below) * weight, axis=2) < np.linalg.norm((rows - shirt) * weight, axis=2)).mean(axis=1) > 0.18
+    first = np.flatnonzero(trousers[int(n * 0.45):int(n * 0.72)])
+    return 0.72 if not len(first) else max(0.40, 0.45 + first[0] / n - 0.03)
+
+
 def measure_body(looks, photo):
     p, seen = photo.points, photo.seen
     h, w = photo.mask.shape
@@ -363,8 +386,12 @@ def measure_body(looks, photo):
         for side in "nf":
             if (side, first) in parts and (side, second) in parts:
                 cut = lambda m: skin_rows(m, cloth, skin_lab)[int(len(m) * 0.16):int(len(m) * 0.86)]
-                found.append(2 * change_point(np.concatenate([cut(parts[side, first]), cut(parts[side, second])])))
-        return float(np.median(found)) if found else None
+                found.append(change_point(np.concatenate([cut(parts[side, first]), cut(parts[side, second])])))
+        if not found:
+            return None
+        # A hand on the hip or a bag can hide one side: the clearer one counts.
+        best = max(fit for _, fit in found)
+        return 2 * float(np.mean([where for where, fit in found if fit > best - 0.04]))
     chest_cloth = np.median(torso[int(len(torso) * 0.22):int(len(torso) * 0.6), 8:-8].reshape(-1, 3), axis=0)
     tops = [parts[s, "thigh"][int(CELLS["thigh"][0] * 0.16):int(CELLS["thigh"][0] * 0.42)].reshape(-1, 3) for s in "nf" if (s, "thigh") in parts]
     looks.sleeve = length("upper_arm", "forearm", chest_cloth)
@@ -389,22 +416,14 @@ def measure_body(looks, photo):
         low = np.median(legs[int(len(legs) * 0.62):int(len(legs) * (0.98 if looks.leg > 1.6 else 0.75))], axis=0)
         if np.linalg.norm((belly - low) * weight) > 0.075:
             like_top = np.linalg.norm((legs - belly) * weight, axis=1) < np.linalg.norm((legs - low) * weight, axis=1)
-            cut = change_point(1 - like_top.astype(np.float32))
+            cut = change_point(1 - like_top.astype(np.float32))[0]
             if 0.10 < cut < 0.95 and like_top[:max(2, int(cut * len(legs)))].mean() > 0.75:
                 looks.hem = float(cut * 2)
-    # One piece around both legs, such as a lungi, sari or skirt: no gap to be seen.
-    knees, ankles = (p["n_knee"] + p["f_knee"]) / 2, (p["n_ankle"] + p["f_ankle"]) / 2
-    looks.skirt = 0.0
-    if visible("n_ankle") and visible("f_ankle"):
-        spots = [knees + (ankles - knees) * t for t in np.linspace(-0.25, 0.8, 18)]
-        closed = np.array([photo.mask[int(np.clip(q[1], 0, h - 1)), int(np.clip(q[0], 0, w - 1))] > 0.6 for q in spots])
-        apart = abs(p["f_ankle"][0] - p["n_ankle"][0]) > wide * 0.30
-        if apart and closed.mean() > 0.85:
-            looks.skirt = 1.75
+    measure_lower(looks, photo, wide, skin_lab, visible("n_ankle") and visible("f_ankle"))
 
     # Colours: the top with its sleeves, then the bottom. The ends of each map can
     # show a hand, a foot or the next piece of clothing, so they are left out.
-    top = {"torso": inner(torso, 0.17, 0.72)}
+    top = {"torso": inner(torso, 0.17, waist_of(torso, chest_cloth, np.median(np.concatenate(tops), axis=0) if tops else None))}
     for side in "nf":
         if (side, "upper_arm") in parts and looks.sleeve > 0.5:
             top[side, "upper_arm"] = inner(parts[side, "upper_arm"], 0.14, 0.86 if looks.sleeve > 1.2 else 0.5)
@@ -417,11 +436,12 @@ def measure_body(looks, photo):
         if (side, "shin") in parts and looks.leg > 1.5:
             bottom[side, "shin"] = inner(parts[side, "shin"], 0.12 + max(0, looks.hem - 1) * 0.6, 0.72)
     looks.top_cloth = Cloth(top, looks.scale, skin_lab=skin_lab)
-    if bottom:
-        looks.bottom_cloth = Cloth(bottom, looks.scale, skin_lab=skin_lab)
+    if bottom and not looks.dress:
+        looks.bottom_cloth = Cloth(bottom, looks.scale, skin_lab=skin_lab, hands=True)
     else:
         looks.bottom_cloth = Cloth(None, 1, np.array([[0.40, -0.01, -0.09]]))
-        looks.guessed.append("LEGS")
+        if not looks.dress:
+            looks.guessed.append("LEGS")
 
     limits = {"upper_arm": (5.0, 8.6), "forearm": (4.0, 7.0), "thigh": (6.4, 11.5), "shin": (4.6, 9.0)}
     looks.widths = {}
@@ -432,6 +452,109 @@ def measure_body(looks, photo):
         looks.widths[part] = np.clip(np.median(measured) * 0.35 + measured * 0.65, thin, thick)
     measure_feet(looks, photo, skin_lab, visible)
     measure_neck(looks, photo, skin_lab)
+
+
+LEGS = ("TROUSERS", "SHORTS", "SKIRT", "LONG SKIRT")
+
+
+def leg_lines(photo):
+    """Both legs from hip (0) over knee (1) to ankle (2), and where they are at a height."""
+    lines = {side: np.array([photo.points[f"{side}_{j}"] for j in ("hip", "knee", "ankle")]) for side in "nf"}
+    for line in lines.values():
+        line[:, 1] = np.maximum.accumulate(line[:, 1] + [0, 1, 2])
+    return lines
+
+
+def daylight(photo, wide):
+    """For heights from the crotch to the ankles: how far apart the legs are, whether the
+    wall or floor can be seen between them, and how wide the person is there."""
+    lines, (h, w) = leg_lines(photo), photo.mask.shape
+    ts = np.linspace(0.30, 1.90, 65)
+    apart, opened, across = np.zeros(65), np.zeros(65, bool), np.zeros(65)
+    weight = np.array([1.0, 1.5, 1.5])
+    need = max(2, int(wide * 0.035))
+    for i, t in enumerate(ts):
+        at = {side: np.array([np.interp(t, [0, 1, 2], line[:, k]) for k in (0, 1)]) for side, line in lines.items()}
+        y = int(np.clip(round((at["n"][1] + at["f"][1]) / 2), 0, h - 1))
+        n, f = (np.interp(y, lines[s][:, 1], lines[s][:, 0]) for s in "nf")
+        n, f = min(n, f), max(n, f)
+        apart[i] = (f - n) / wide
+        left, right = row_edges(photo.mask, y, (n + f) / 2)
+        for side in (n, f):                          # the row of each leg, when there is a gap
+            a, b = row_edges(photo.mask, y, side)
+            left, right = min(left, a), max(right, b)
+        across[i] = (right - left) / wide
+        a, b = int(n + (f - n) * 0.10), int(np.ceil(f - (f - n) * 0.10))
+        a, b = max(0, a), min(w, b)
+        if b - a < need:
+            continue
+        row, solid = photo.lab[y, a:b], photo.mask[y, a:b]
+        # The mask is coarse, so the colours are asked too: is this the wall, or cloth?
+        beside = np.concatenate([photo.lab[y, max(0, int(left - wide * 0.35)):max(1, int(left - wide * 0.08))], photo.lab[y, min(w - 1, int(right + wide * 0.08)):int(right + wide * 0.35)]])
+        cloth = np.concatenate([photo.lab[y, max(0, int(s - wide * 0.05)):int(s + wide * 0.05) + 1] for s in (n, f)])
+        see = solid < 0.5
+        if len(beside) > 4 and len(cloth) > 2:
+            to_wall = np.minimum(np.linalg.norm((row - np.percentile(beside, 30, axis=0)) * weight, axis=1), np.linalg.norm((row - np.percentile(beside, 70, axis=0)) * weight, axis=1))
+            to_cloth = np.linalg.norm((row - np.median(cloth, axis=0)) * weight, axis=1)
+            see |= (to_wall < 0.055) & (to_cloth > 0.09)
+        run = np.convolve(see, np.ones(need), "valid")
+        opened[i] = run.max() >= need - 0.5
+    return ts, apart, opened, across
+
+
+def measure_lower(looks, photo, wide, skin_lab, seen):
+    """Trousers, shorts or a skirt?
+
+    Trousers are by far the most common, and loose ones hide the gap between the legs. So
+    it is only a skirt when that can really be seen: the feet are apart, nothing shows
+    between the legs, and the cloth is wide at the bottom.
+    """
+    if looks.hem > 0.5 and looks.leg > looks.hem + 0.25:
+        looks.leg = 2.0                    # trousers go on under a long shirt
+    looks.skirt, looks.dress = 0.0, False
+    looks.legs = "TROUSERS" if looks.leg > 1.45 else "SHORTS"
+    if not seen:
+        keep_measured(looks)
+        return
+    ts, apart, opened, across = daylight(photo, wide)
+    width = lambda t: float(np.median(across[np.abs(ts - t) < 0.06]))
+    closed = lambda a, b, need: (lambda m: m.sum() >= 4 and not opened[m].any())((ts > a) & (ts < b) & (apart > need))
+    end = looks.leg
+    looks.debug_lower = (round(end, 2), round(float(opened.mean()), 2), round(float(apart.max()), 2))
+    if end > 1.45:
+        if looks.woman and looks.hem == 0:
+            # A kameez with trousers of the same colour: closed to the hem, then much narrower.
+            for t in np.arange(0.55, 1.45, 0.05):
+                if closed(t - 0.30, t - 0.04, 0.10) and opened[(ts > t + 0.02) & (ts < t + 0.30)].mean() > 0.6 and width(t - 0.08) > width(t + 0.12) * 1.22:
+                    looks.hem = float(t)
+                    break
+        if closed(0.75, 1.80, 0.50) and ((ts > 0.9) & (apart > 0.50)).sum() > 16 and width(1.65) > width(0.60) * 1.10 and looks.hem < 1.2:
+            looks.skirt, looks.legs = 1.80, "LONG SKIRT"
+    elif looks.woman and looks.hem > 0.5:
+        # A dress: a long top over bare legs.
+        looks.legs, looks.dress = "SKIRT", True
+        looks.hem, looks.leg = float(np.clip(max(looks.hem, min(end, 1.6)), 0.55, 1.6)), 0.45
+    elif looks.woman and end > 0.40:
+        flare = width(max(0.36, end - 0.08)) / max(width(min(1.84, end + 0.16)), 0.1)
+        if closed(max(0.30, end - 0.40), end - 0.06, 0.10) and flare > 1.20:
+            looks.legs, looks.skirt, looks.leg = "SKIRT", float(np.clip(end, 0.55, 1.45)), 0.45
+    keep_measured(looks)
+
+
+def keep_measured(looks):
+    """Remembers the lengths from the photo, for when the player goes through the choices."""
+    looks.measured = {"legs": looks.legs, "skirt": looks.skirt, "leg": looks.leg, "hem": looks.hem}
+
+
+def choose_legs(looks, kind):
+    """The player says what it is."""
+    m = looks.measured
+    looks.legs = kind
+    if kind == m["legs"]:
+        looks.skirt, looks.leg, looks.hem = m["skirt"], m["leg"], m["hem"]
+    else:
+        looks.skirt = {"SKIRT": 0.95, "LONG SKIRT": 1.80}.get(kind, 0.0)
+        looks.leg = {"TROUSERS": 2.0, "SHORTS": 0.85, "SKIRT": 0.45, "LONG SKIRT": 2.0}[kind]
 
 
 def measure_feet(looks, photo, skin_lab, visible):
@@ -486,10 +609,10 @@ def measure_neck(looks, photo, skin_lab):
     looks.collar = bool(np.mean(beside) > 0.65)          # cloth beside the neck: a collar or hood
 
 
-def measure(photo):
+def measure(photo, woman=False):
     """All the looks of the person in a photo."""
     from .looks import Looks, measure_head
-    looks = Looks()
+    looks = Looks(woman)
     measure_head(looks, photo)
     measure_body(looks, photo)
     return looks

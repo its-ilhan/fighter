@@ -3,14 +3,19 @@
     python -m avatar.make photo.jpg output_folder
 """
 import json
+import multiprocessing
+import os
 import sys
+import threading
 import time
+from concurrent.futures import BrokenExecutor, as_completed
 from pathlib import Path
 
 import cv2
 import numpy as np
 
 from . import body, colour, photo, sprite
+from .looks import STYLES, hair_style
 from .puppet import Puppet
 
 POSES = Path(__file__).parent.parent.parent / "tools" / "mannequin" / "poses.json"
@@ -37,20 +42,56 @@ def mood_of(name):
     return next((mood for start, mood in MOODS if name.startswith(start)), "calm")
 
 
-def look_at(source):
+def look_at(source, woman=False):
     """What the person in a photo looks like. The photo isn't needed after this."""
-    return body.measure(photo.read(source))
+    return body.measure(photo.read(source), woman)
 
 
-def draw_frames(looks, folder, names=None, progress=lambda share: None):
-    """Draws the stances and writes them as one sheet."""
-    puppet, every = Puppet(looks), poses()
-    names = list(names or every)
-    frames = {}
-    for i, name in enumerate(names):
+def draw_some(looks, names):
+    """Draws a few stances. Runs in a helper process when there is a pool."""
+    puppet, every, out = Puppet(looks), poses(), {}
+    for name in names:
         canvas = puppet.draw(every[name], mood_of(name))
-        frames[name] = (sprite.shrink(canvas), canvas.origin)
-        progress((i + 1) / len(names))
+        out[name] = (sprite.shrink(canvas), canvas.origin)
+    return out
+
+
+def wake_up():
+    """Gets a helper process ready, before it is needed."""
+    cv2.setNumThreads(1)
+    boss = multiprocessing.parent_process()
+
+    def leave_with_the_boss():
+        boss.join()
+        os._exit(0)
+    if boss is not None:
+        threading.Thread(target=leave_with_the_boss, daemon=True).start()
+    return True
+
+
+def draw_frames(looks, folder, names=None, progress=lambda share: None, pool=None):
+    """Draws the stances and writes them as one sheet."""
+    names = list(names or poses())
+    parts = [names[i:i + 3] for i in range(0, len(names), 3)]
+    frames = {}
+    if pool is not None:
+        jobs = []
+        try:
+            jobs = [pool.submit(draw_some, looks, part) for part in parts]
+            for job in as_completed(jobs):
+                frames.update(job.result())
+                progress(len(frames) / len(names))
+        except InterruptedError:
+            for job in jobs:
+                job.cancel()
+            raise
+        except (BrokenExecutor, OSError, RuntimeError):
+            frames = {}                      # no helpers after all: draw it here
+    if len(frames) < len(names):
+        for part in parts:
+            frames.update(draw_some(looks, part))
+            progress(len(frames) / len(names))
+    frames = {name: frames[name] for name in names}
     sheet, places = sprite.pack(frames, 2048 if len(names) > 12 else 1024)
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -77,9 +118,9 @@ def preview(looks, folder):
     draw_portraits(looks, folder)
 
 
-def finish(looks, folder, name="", progress=lambda share: None):
+def finish(looks, folder, name="", progress=lambda share: None, pool=None):
     """Everything the game needs."""
-    draw_frames(looks, folder, None, progress)
+    draw_frames(looks, folder, None, progress, pool)
     draw_portraits(looks, folder)
     (Path(folder) / "info.json").write_text(json.dumps({"name": name, "made": int(time.time()), "version": VERSION}))
 
@@ -96,9 +137,14 @@ def save(path, image):
 
 def choices(looks):
     """What can be changed, with the present choice, in words for the menu."""
-    return {"glasses": "SUNGLASSES" if looks.shades else "GLASSES" if looks.glasses else "NONE",
-            "beard": ("NONE", "STUBBLE", "BEARD")[max(looks.beard, looks.moustache)],
-            "skin": int(round(looks.skin)) + 1, "top": getattr(looks, "top_name", "PHOTO"), "bottom": getattr(looks, "bottom_name", "PHOTO")}
+    out = {"sex": "FEMALE" if looks.woman else "MALE", "hair": looks.hair_style,
+           "glasses": "SHADES" if looks.shades else "GLASSES" if looks.glasses else "NONE",
+           "beard": ("NONE", "STUBBLE", "BEARD")[max(looks.beard, looks.moustache)],
+           "skin": int(round(looks.skin)) + 1, "top": getattr(looks, "top_name", "PHOTO"), "length": "LONG" if looks.hem > 0.12 else "SHORT",
+           "legs": looks.legs, "bottom": getattr(looks, "bottom_name", "PHOTO")}
+    if looks.woman:
+        out.pop("beard")
+    return out
 
 
 def change(looks, what, step):
@@ -106,10 +152,21 @@ def change(looks, what, step):
     def turn(options, now):
         return options[(options.index(now) + step) % len(options)]
     now = choices(looks)
-    if what == "glasses":
-        new = turn(["NONE", "GLASSES", "SUNGLASSES"], now["glasses"])
-        looks.glasses, looks.shades = new != "NONE", new == "SUNGLASSES"
-    elif what == "beard":
+    if what == "sex":
+        looks.woman = not looks.woman
+        if looks.woman:
+            looks.beard = looks.moustache = 0
+        looks.hair_style = hair_style(looks)
+    elif what == "hair":
+        looks.hair_style = turn(STYLES[looks.woman], now["hair"])
+    elif what == "legs":
+        body.choose_legs(looks, turn(body.LEGS, now["legs"]))
+    elif what == "length":
+        looks.hem = 0.0 if now["length"] == "LONG" else looks.measured["hem"] or 0.95
+    elif what == "glasses":
+        new = turn(["NONE", "GLASSES", "SHADES"], now["glasses"])
+        looks.glasses, looks.shades = new != "NONE", new == "SHADES"
+    elif what == "beard" and not looks.woman:
         looks.beard = looks.moustache = ["NONE", "STUBBLE", "BEARD"].index(turn(["NONE", "STUBBLE", "BEARD"], now["beard"]))
     elif what == "skin":
         looks.skin = float(np.clip(now["skin"] - 1 + step, 0, len(colour.SKIN) - 1))

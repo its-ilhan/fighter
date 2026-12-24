@@ -59,10 +59,26 @@ def scaled(points, middle, x, y):
     return (points - middle) * (x, y) + middle
 
 
+def soften(face):
+    """A woman's face: a narrower jaw, a smaller chin and nose, larger eyes."""
+    p = face.copy()
+    y = p[:, 1]
+    p[:, 0] *= np.interp(y, [-0.45, 0.05, 0.22, 0.42, 0.62], [0.99, 0.985, 0.94, 0.86, 0.80])
+    p[:, 1] = np.where(y > 0.18, 0.18 + (y - 0.18) * 0.94, y)
+    nose = [1, 2, 4, 5, 6, 19, 44, 45, 48, 49, 64, 94, 98, 115, 168, 174, 193, 195, 196, 197, 220, 278, 294, 327, 344]
+    root = p[168].copy()
+    p[nose, 0] *= 0.86
+    p[nose, 2] = root[2] + (p[nose, 2] - root[2]) * 0.84
+    return p
+
+
 def draw_head(canvas, looks, ramps, at, up, size, yaw, mood="calm", unit=6.0, bare=False):
     """Draws the head with its chin near "at". size is the width of the face in canvas
     pixels, unit how many canvas pixels make one line width."""
-    face = looks.face
+    lady = looks.woman
+    face = soften(looks.face) if lady else looks.face
+    style = looks.hair_style
+    haired = style != "NONE"
     pen = Pen(at, up, size, yaw)
     # "at" is the chin, so move the middle of the face up.
     pen.at = pen.at + pen.up * face[152, 1] * size
@@ -71,7 +87,8 @@ def draw_head(canvas, looks, ramps, at, up, size, yaw, mood="calm", unit=6.0, ba
     everything = np.zeros(canvas.shape, bool)
 
     # --- Hair behind the face
-    if looks.hair:
+    back_hair = np.zeros(canvas.shape, bool)
+    if haired:
         shape = skull_outline(looks, pen)
         middle_x = SKULL["z"] * pen.s
         # From the back of the head, over the top, to the far temple.
@@ -84,26 +101,32 @@ def draw_head(canvas, looks, ramps, at, up, size, yaw, mood="calm", unit=6.0, ba
         blend = np.clip((over[:, 1] + 0.62) / 0.30, 0, 1)
         tight = np.minimum(over[:, 0], limit)
         over[:, 0] = np.where(over[:, 0] > 0, over[:, 0] * (1 - blend) + tight * blend, over[:, 0])
+        # Big curls stand out less to the front than to the back.
+        front = over[:, 0] > limit
+        over[front, 0] = limit[front] + (over[front, 0] - limit[front]) * 0.45
         over = over[~((over[:, 0] > 0) & (over[:, 1] > -0.14))]
         back = over[0]
         ear = pen.flat([[-0.545, 0.02, -0.10]])[0]
         nape = [[ear[0] + 0.05, 0.10], [ear[0] + 0.02, 0.34], [ear[0] - 0.10, 0.43], [back[0] * 0.55 + (ear[0] - 0.1) * 0.45, 0.36],
                 [back[0] * 0.9 + ear[0] * 0.1, (back[1] + 0.36) * 0.52]]
+        if style in ("PONYTAIL", "BUN"):
+            # Combed back and up: the neck is free.
+            nape = [[ear[0] + 0.06, 0.06], [ear[0] - 0.02, 0.20], [back[0] * 0.45 + ear[0] * 0.55, 0.16], [back[0] * 0.88 + ear[0] * 0.12, (back[1] - 0.05) * 0.5]]
         outline = np.vstack([over, [[edge[np.abs(edge[:, 1] + 0.12).argmin(), 0] - 0.05, -0.10]], nape])
         hair_mask = canvas.fill(spline(pen.put(outline), steps=5))
-        if looks.hair_long:
-            hair_mask |= long_hair(canvas, looks, pen)
+        back_hair = hanging_hair(canvas, looks, pen, style, back[0], ear[0], far_side(flat)[:, 0].max())
     else:
         hair_mask = np.zeros(canvas.shape, bool)
 
     # --- The skin: hairline, temple, ear side, jaw, far cheek
-    line3 = np.array([[x, y, max(on_skull(x, y), 0.28)] for x, y in looks.hairline]) if looks.hair else None
+    line3 = np.array([[x, y, max(on_skull(x, y), 0.28)] for x, y in looks.hairline]) if haired else None
     far = flat[JAW_FAR]
     far_edge = far_side(flat)
     ear_x, ear_y = pen.flat([[-0.545, 0.02, -0.10]])[0]
     jaw = flat[JAW_NEAR]
     # A clear corner in the jaw, which smoothing would take away.
-    jaw = jaw + np.array([[-0.02, 0.0], [-0.035, 0.012], [-0.035, 0.03], [-0.02, 0.03]] + [[0.0, 0.015]] * (len(jaw) - 4))
+    if not lady:
+        jaw = jaw + np.array([[-0.02, 0.0], [-0.035, 0.012], [-0.035, 0.03], [-0.02, 0.03]] + [[0.0, 0.015]] * (len(jaw) - 4))
     if line3 is not None:
         top = pen.flat(line3)
         # Only the part of the hairline that is in front of the far edge.
@@ -118,43 +141,58 @@ def draw_head(canvas, looks, ramps, at, up, size, yaw, mood="calm", unit=6.0, ba
                                              [ear_x - 0.02, ear_y + 0.30]])))
     ear = canvas.fill(spline(pen.put(np.array([[-0.075, -0.09], [-0.02, -0.135], [0.045, -0.10], [0.06, 0.02], [0.035, 0.12],
                                                [-0.01, 0.165], [-0.05, 0.10], [-0.085, 0.0]]) * (1.05, 1.05) + (ear_x, ear_y + 0.01))))
-    if looks.covered:
+    if style == "SCARF":
         # A scarf goes around the face and down over the neck.
         x = far_edge[:, 0].max()
         wrap = canvas.fill(spline(pen.put([[ear_x - 0.16, -0.25], [ear_x - 0.20, 0.25], [ear_x - 0.16, 0.72], [ear_x + 0.16, 1.02], [x * 0.75, 1.04], [x + 0.10, 0.84],
                                            [x + 0.05, 0.40], [x + 0.06, 0.0], [x + 0.04, -0.30]])))
         hair_mask |= wrap
         ear = neck_patch = np.zeros(canvas.shape, bool)
+    if back_hair.any():
+        # Hair behind the head and neck, with its own outline.
+        canvas.outline(back_hair, unit)
+        canvas.paint(back_hair, hair, np.maximum(hair_tones(canvas, looks, pen, back_hair, unit) - 1, 0).astype(np.int8))
     everything = hair_mask | skin_mask | neck_patch | ear
-    canvas.outline(everything, unit)
+    canvas.outline(everything, unit, back_hair & (hair_mask if style != "PONYTAIL" else np.zeros(canvas.shape, bool)))
 
     # Hair first, then the skin over it.
-    if looks.hair:
+    if haired:
         canvas.paint(hair_mask, hair, hair_tones(canvas, looks, pen, hair_mask, unit))
     round_by = size * 0.46
     light = canvas.light(skin_mask | neck_patch | (hair_mask & ~skin_mask), round_by)
     level = np.full(canvas.shape, BASE, np.int8)
-    level[light < 0.40] = SHADE
-    if looks.covered:
+    level[light < (0.12 if lady else 0.40)] = SHADE
+    if style == "SCARF":
         fold = canvas.stroke(pen.put(spline([[ear_x - 0.05, 0.55], [ear_x + 0.22, 0.80], [far_edge[:, 0].max() * 0.8, 0.86]], closed=False)), unit * 0.9) & hair_mask
         canvas.paint(fold, hair, DEEP)
     canvas.paint(neck_patch & ~skin_mask, skin, SHADE)
     canvas.paint(skin_mask, skin, level)
     shade_face(canvas, looks, ramps, pen, flat, skin_mask, unit)
-    if looks.covered:
-        return finish(canvas, looks, ramps, pen, flat, mood, unit, everything, skin_mask)
+    if style == "SCARF":
+        return finish(canvas, looks, ramps, pen, face, flat, mood, unit, everything, skin_mask)
     # Ear
     canvas.paint(ear, skin, BASE)
     inner = canvas.fill(spline(pen.put(np.array([[-0.04, -0.06], [0.015, -0.085], [0.035, 0.0], [0.0, 0.085], [-0.035, 0.03]]) + (ear_x, ear_y + 0.01))))
     canvas.paint(inner, skin, SHADE)
     rim = canvas.stroke(pen.put(spline(np.array([[0.045, -0.10], [-0.02, -0.135], [-0.078, -0.07], [-0.075, 0.03], [-0.035, 0.13]]) + (ear_x, ear_y + 0.01), closed=False)), unit * 0.55)
     canvas.paint(rim & ~hair_mask | (rim & skin_mask), skin, DEEP)
-    if looks.hair and looks.hair_long:
-        # Long hair falls over the ear.
-        lock = canvas.fill(spline(pen.put([[ear_x - 0.16, ear_y - 0.30], [ear_x + 0.10, ear_y - 0.26], [ear_x + 0.06, ear_y - 0.02],
-                                           [ear_x + 0.05, ear_y + 0.22], [ear_x - 0.14, ear_y + 0.30]])))
-        canvas.paint(lock, hair, hair_tones(canvas, looks, pen, hair_mask | lock, unit))
-    return finish(canvas, looks, ramps, pen, flat, mood, unit, everything, skin_mask)
+    if style in ("LONG", "SHOULDER"):
+        # Hair falls over the ear and in front of the shoulder.
+        low = 0.98 if style == "LONG" else 0.52
+        x = ear_x
+        top_y = looks.hairline[0, 1]
+        lock = pen.put([[x - 0.20, ear_y - 0.42], [x + 0.06, top_y - 0.08], [x + 0.17, top_y + 0.10], [x + 0.13, ear_y + 0.05], [x + 0.17, ear_y + low * 0.40], [x + 0.13, ear_y + low * 0.72],
+                        [x + 0.02, ear_y + low], [x - 0.07, ear_y + low * 0.86], [x - 0.16, ear_y + low * 0.93], [x - 0.22, ear_y + low * 0.5], [x - 0.24, ear_y]])
+        lock = canvas.fill(spline(hang(lock, pen, (x, ear_y + 0.25)))) & above_ground(canvas)
+        canvas.outline(lock, unit * 0.7, hair_mask)
+        canvas.paint(lock, hair, hair_tones(canvas, looks, pen, lock | hair_mask, unit))
+        everything |= lock
+    if style in ("PONYTAIL", "BUN"):
+        # The band around the tied hair.
+        spot = tie_spot(looks, pen)
+        band = canvas.stroke(pen.put([spot + (0.045, -0.115), spot + (0.0, 0.0), spot + (0.02, 0.115)]), unit * 2.0, taper=False)
+        canvas.paint(band & (hair_mask | back_hair), ramps["band"], BASE)
+    return finish(canvas, looks, ramps, pen, face, flat, mood, unit, everything | back_hair, skin_mask)
 
 
 def smooth(points):
@@ -188,13 +226,53 @@ def skull_outline_bald(pen):
     return np.stack([SKULL["z"] * pen.s + np.sin(a) * wide, SKULL["y"] - np.cos(a) * SKULL["tall"]], axis=1)
 
 
-def long_hair(canvas, looks, pen):
-    """Hair that falls behind the neck and over the back."""
-    drop = 0.62 + min(looks.hair_long, 1.6) * 0.8
-    x = -0.40 * pen.s - 0.36 * pen.c
-    shape = [[x - 0.20, -0.30], [x - 0.27, 0.10], [x - 0.27, 0.10 + drop * 0.5], [x - 0.22, drop], [x - 0.06, drop + 0.14],
-             [x + 0.12, drop - 0.02], [x + 0.22, drop * 0.55], [x + 0.26, 0.10], [x + 0.24, -0.30]]
-    return canvas.fill(spline(pen.put(shape)))
+def above_ground(canvas):
+    """Hair may lie on the floor, but not go through it."""
+    rows = np.arange(canvas.shape[0])[:, None] < getattr(canvas, "ground", 1e9)
+    return np.broadcast_to(rows, canvas.shape)
+
+
+def hang(points, pen, root):
+    """Lets hair hang down, also when the head leans over: points far from the root turn
+    towards the ground."""
+    root = pen.put([root])[0]
+    down = -pen.up * (1, 1)
+    lean = np.arctan2(down[0], down[1])                  # 0 when the head is upright
+    lean = np.clip((lean + np.pi) % (2 * np.pi) - np.pi, -1.9, 1.9)
+    v = points - root
+    below = v @ down / pen.size                          # in face widths under the root
+    turn = lean * 0.80 * np.clip(below / 0.45, 0, 1)
+    c, s = np.cos(turn), np.sin(turn)
+    return root + np.stack([v[:, 0] * c + v[:, 1] * -s, v[:, 0] * s + v[:, 1] * c], axis=1)
+
+
+def tie_spot(looks, pen):
+    """Where hair is tied together, high at the back of the head."""
+    shape = skull_outline(looks, pen)
+    return shape[np.abs(ANGLES - np.radians(-76)).argmin()] + (0.03, 0.0)
+
+
+def hanging_hair(canvas, looks, pen, style, back, ear, far):
+    """The mask of the hair that hangs behind the head: long, tied in a tail, or a bun."""
+    if style in ("PONYTAIL", "BUN"):
+        x, y = tie_spot(looks, pen)
+        if style == "BUN":
+            a = np.radians(np.arange(0, 360, 30))
+            return canvas.fill(spline(pen.put(np.stack([x - 0.15 + np.cos(a) * 0.235, y - 0.05 + np.sin(a) * 0.225], axis=1))))
+        tail = np.array([[0.04, -0.12], [-0.12, -0.17], [-0.29, -0.06], [-0.37, 0.20], [-0.35, 0.52], [-0.27, 0.86], [-0.30, 1.13], [-0.17, 0.98], [-0.09, 0.70],
+                         [-0.08, 0.40], [-0.03, 0.14]]) + (x, y)
+        return canvas.fill(spline(hang(pen.put(tail), pen, (x - 0.2, y - 0.05)))) & above_ground(canvas)
+    if style not in ("LONG", "SHOULDER"):
+        return np.zeros(canvas.shape, bool)
+    low = 1.34 if style == "LONG" else 0.66
+    near = [[back + 0.10, -0.62], [back - 0.05, -0.30], [back - 0.10, 0.10], [back - 0.11, low * 0.48], [back - 0.06, low * 0.80], [back + 0.03, low + 0.02], [back + 0.12, low * 0.92],
+            [back + 0.22, low + 0.08], [back + 0.33, low * 0.93], [ear + 0.10, low + 0.01], [ear + 0.22, low * 0.78], [ear + 0.26, 0.30], [ear + 0.2, -0.3]]
+    mask = canvas.fill(spline(hang(pen.put(near), pen, (ear, 0.20))))
+    # On the far side of the face.
+    drop = low * (0.80 if style == "LONG" else 1.0)
+    other = [[far - 0.16, -0.42], [far - 0.01, -0.36], [far + 0.05, -0.05], [far + 0.05, 0.25], [far + 0.06, drop * 0.72], [far - 0.01, drop], [far - 0.10, drop * 0.86], [far - 0.20, drop * 0.80], [far - 0.24, 0.2]]
+    mask |= canvas.fill(spline(hang(pen.put(other), pen, (far, 0.25))))
+    return mask & above_ground(canvas)
 
 
 def look_up(picture, x, y, outside=None):
@@ -222,12 +300,15 @@ def hair_tones(canvas, looks, pen, mask, unit):
     shine = look_up(looks.hair_shine, fx * 100 + 130, y * 100 + 130)
     known = look_up(looks.hair_mask, fx * 100 + 130, y * 100 + 130, outside=0)
     # Strands for the parts the photo doesn't show.
-    strand = 0.5 if looks.covered else 0.5 + 0.5 * np.sin(np.arctan2(x - SKULL["z"] * pen.s, SKULL["y"] - y + 0.9) * 26 + 3 * y)
+    scarf = looks.hair_style == "SCARF"
+    fan = np.sin(np.arctan2(x - SKULL["z"] * pen.s, SKULL["y"] - y + 0.9) * 26 + 3 * y)
+    falls = np.sin(x * 34 + 1.3 * np.sin(y * 4.5))           # below the ears, strands run down
+    strand = 0.5 if scarf else 0.5 + 0.5 * np.where(y > 0.05, falls, fan)
     value = shine * known + (0.25 + 0.4 * strand) * (1 - known)
     field = np.zeros(canvas.shape, np.float32)
     field[ys, xs] = value
     weight = mask.astype(np.float32)
-    s = unit * 0.32
+    s = unit * (0.75 if looks.woman else 0.32)
     field = cv2.GaussianBlur(field, (0, 0), s) / np.maximum(cv2.GaussianBlur(weight, (0, 0), s), 1e-3)
     light = canvas.light(mask, pen.size * 0.42)
     value = field * 0.75 + np.clip((light - 0.25) * 0.55, 0, 0.5)
@@ -246,14 +327,24 @@ def shade_face(canvas, looks, ramps, pen, flat, skin_mask, unit):
         return m
     # The side of the face, away from the light.
     ear = pen.flat([[-0.53, 0.0, 0.0]])[0]
+    lady = looks.woman
+    if lady:
+        # Softer: only the edge of the cheek and jaw is in the shade, and a little blush.
+        edge = flat[[132, 58, 172, 136, 150, 149, 176, 148]]
+        inside = edge + np.array([[0.07, 0.0], [0.075, -0.01], [0.07, -0.03], [0.06, -0.045], [0.05, -0.05], [0.04, -0.045], [0.03, -0.035], [0.02, -0.02]])
+        patch(np.vstack([[ear + (-0.12, -0.30)], [ear + (0.03, -0.28)], [ear + (0.05, 0.0)], inside, edge[::-1] + (-0.05, 0.12), [ear + (-0.14, 0.2)]]), SHADE)
+        a = np.radians(np.arange(0, 360, 30))
+        patch(flat[[50, 205]].mean(axis=0) + (0.015, 0.0) + np.stack([np.cos(a) * 0.088, np.sin(a) * 0.050], axis=1), BASE, ramps["blush"])
+        patch(scaled(flat[[107, 336, 297, 10, 67]], flat[151], 0.70, 0.55) + (0.03, 0.0), LIT)
     side = np.vstack([[ear + (-0.12, -0.30)], [ear + (0.06, -0.28)], [ear + (0.10, 0.02)], [flat[58] + (0.09, -0.02)], [flat[136] + (0.05, -0.045)],
                       [flat[149] + (0.03, -0.035)], [flat[152] + (0.0, -0.012)], [flat[152] + (0.05, 0.10)], [flat[172] + (-0.1, 0.12)], [ear + (-0.14, 0.2)]])
-    patch(side, SHADE)
-    # Light on the forehead, cheekbone and nose.
-    patch(scaled(flat[[107, 336, 297, 10, 67]], flat[151], 0.80, 0.62) + (0.03, 0.0), LIT)
-    cheek = flat[[50, 101, 100, 36, 205, 187, 123]]
-    patch(scaled(cheek, cheek.mean(axis=0), 0.72, 0.55), LIT)
-    if looks.hair:
+    if not lady:
+        patch(side, SHADE)
+        # Light on the forehead, cheekbone and nose.
+        patch(scaled(flat[[107, 336, 297, 10, 67]], flat[151], 0.80, 0.62) + (0.03, 0.0), LIT)
+        cheek = flat[[50, 101, 100, 36, 205, 187, 123]]
+        patch(scaled(cheek, cheek.mean(axis=0), 0.72, 0.55), LIT)
+    if looks.hair_style != "NONE":
         # The hair throws a small shadow.
         top = np.array([[x, y, max(on_skull(x, y), 0.28)] for x, y in looks.hairline])
         band = canvas.stroke(pen.put(pen.flat(top) + (0, 0.02)), unit * 1.5, taper=False) & skin_mask
@@ -283,19 +374,21 @@ MOODS = {
 }
 
 
-def finish(canvas, looks, ramps, pen, flat, mood, unit, everything, skin_mask):
+def finish(canvas, looks, ramps, pen, face, flat, mood, unit, everything, skin_mask):
     """Eyes, brows, nose, mouth and glasses."""
     skin, ink, white, iris, lip = (ramps[k] for k in ("skin", "line", "white", "iris", "lip"))
     inner, outer, open_by, mouth = MOODS[mood]
+    lady = looks.woman
 
     # Nose: a side plane, the tip and the nostrils.
     tip, wing_n, wing_f = flat[4], flat[98], flat[327]
     side = canvas.fill(spline(pen.put([flat[193] + (0.0, 0.03), flat[196] + (0.01, 0), flat[45] + (0.0, 0.0), flat[44] + (0, 0.02), wing_n + (-0.015, 0.005),
                                        flat[49] + (-0.01, -0.01), flat[174]])))
-    canvas.paint(side & skin_mask, skin, SHADE)
+    if not lady:
+        canvas.paint(side & skin_mask, skin, SHADE)
     canvas.paint(canvas.fill(spline(pen.put([flat[197] + (-0.012, 0), flat[197] + (0.02, 0), tip + (0.03, -0.01), tip + (0, 0.012), tip + (-0.03, -0.01)]))) & skin_mask, skin, LIT)
     under = canvas.stroke(pen.put(spline([wing_n + (-0.028, -0.028), wing_n + (-0.005, 0.012), flat[2] + (0, 0.018), wing_f + (0.0, 0.006)], closed=False)), unit * 0.62)
-    canvas.paint(under, skin, DEEP)
+    canvas.paint(under, skin, SHADE if lady else DEEP)
     for spot in (wing_n * 0.62 + flat[2] * 0.38, wing_f * 0.55 + flat[2] * 0.45):
         canvas.paint(canvas.stroke(pen.put([spot + (-0.018, 0.004), spot + (0.018, 0.004)]), unit * 0.55), ink, BASE)
 
@@ -309,14 +402,18 @@ def finish(canvas, looks, ramps, pen, flat, mood, unit, everything, skin_mask):
         brow = flat[BROW[name]]
         brow_middle = brow.mean(axis=0)
         # Brows a little thicker than in life, and lower towards the nose when angry.
-        b = scaled(brow, brow_middle, 1.06, 1.35)
+        b = scaled(brow, brow_middle, 1.02, 0.78) if lady else scaled(brow, brow_middle, 1.06, 1.35)
         along = np.clip((b[:, 0] - outer_x) / (inner_x - outer_x + 1e-6), 0, 1.2)
-        b[:, 1] += inner * along + outer * (1 - along)
+        b[:, 1] += (inner * along + outer * (1 - along)) * (0.75 if lady else 1.0)
+        if lady:
+            b[:, 1] -= 0.012 + 0.022 * np.sin(np.pi * np.clip(1 - along, 0, 1) ** 0.8)       # an arch
         b[:, 1] = np.minimum(b[:, 1] - 0.012, middle[1] - 0.075)
         if open_by > 0:
             # Sockets, then the eye itself: bigger and simpler than in the photo.
             tall = max(np.ptp(eye[:, 1]), wide * 0.38)
             w, h = wide * 0.66, tall * 0.95 * open_by
+            if lady:
+                w, h = w * 1.10, h * 1.16
             top = [(-w, h * 0.35), (-w * 0.62, -h * 0.62), (0.0, -h), (w * 0.62, -h * 0.72), (w, h * 0.10)]
             low = [(w * 0.55, h * 0.72), (0.0, h * 0.92), (-w * 0.6, h * 0.74)]
             shape = np.array(top + low)
@@ -330,14 +427,19 @@ def finish(canvas, looks, ramps, pen, flat, mood, unit, everything, skin_mask):
             canvas.paint(ball, white, BASE)
             canvas.paint(ball & canvas.fill(pen.put([(middle[0] - 1, middle[1] - 1), (middle[0] + 1, middle[1] - 1), (middle[0] + 1, middle[1] - h * 0.35), (middle[0] - 1, middle[1] - h * 0.35)])), white, SHADE)
             look = middle + (wide * 0.10, -h * 0.02)
-            r = max(h * 0.90, wide * 0.27)
+            r = max(h * 0.90, wide * (0.30 if lady else 0.27))
             angle = np.linspace(0, 2 * np.pi, 20)
             ring = np.stack([look[0] + np.cos(angle) * r * 0.86, look[1] + np.sin(angle) * r], axis=1)
             canvas.paint(canvas.fill(pen.put(ring)) & ball, iris, BASE)
             canvas.paint(canvas.fill(pen.put(scaled(ring, look, 0.52, 0.52))) & ball, ink, BASE)
             glint = look + (r * 0.38, -r * 0.40)
             canvas.paint(canvas.fill(pen.put(scaled(ring, look, 0.30, 0.30) - look + glint)) & ball, white, LIT)
-            canvas.paint(canvas.stroke(pen.put(spline(lid + (0, -0.004), closed=False)), unit * 0.95), ink, BASE)
+            canvas.paint(canvas.stroke(pen.put(spline(lid + (0, -0.004), closed=False)), unit * (1.35 if lady else 0.95)), ink, BASE)
+            if lady:
+                # Lashes: a small wing at the outer corner.
+                corner = lid[0] if abs(lid[0][0] - outer_x) < abs(lid[-1][0] - outer_x) else lid[-1]
+                way = np.sign(corner[0] - middle[0])
+                canvas.paint(canvas.stroke(pen.put([corner + (-way * 0.045, -0.012), corner + (way * 0.012, -0.014), corner + (way * 0.052, -0.050)]), unit * 0.95), ink, BASE)
             canvas.paint(canvas.stroke(pen.put(spline(np.array([shape[5], shape[6], shape[7]]), closed=False)), unit * 0.40), skin, DEEP)
         else:
             # Squeezed shut.
@@ -353,7 +455,7 @@ def finish(canvas, looks, ramps, pen, flat, mood, unit, everything, skin_mask):
 
     draw_mouth(canvas, ramps, pen, flat, mouth, unit, looks)
     if looks.glasses:
-        draw_glasses(canvas, looks, ramps, pen, unit)
+        draw_glasses(canvas, looks, ramps, pen, face, unit)
     canvas.head |= everything
     return everything
 
@@ -374,12 +476,15 @@ def draw_mouth(canvas, ramps, pen, flat, kind, unit, looks):
             canvas.paint(canvas.fill(spline(pen.put(scaled(np.array([a2, seam + (0, -0.02), b2, seam + (0, 0.09)]), seam, 1.12, 1.25)))), ink, BASE)
             canvas.paint(grin, white, BASE)
         else:
+            if looks.woman:
+                full = scaled(full, seam, 0.94, 1.45)
             canvas.paint(canvas.fill(spline(pen.put(full))), lip, BASE)
             low = canvas.fill(spline(pen.put([seam + (-wide * 0.30, 0.012), seam + (wide * 0.30, 0.012), seam + (wide * 0.18, 0.055), seam + (-wide * 0.18, 0.055)])))
             canvas.paint(low, lip, LIT)
             canvas.paint(canvas.stroke(pen.put(spline([a2, seam + (-wide * 0.18, 0), seam + (wide * 0.18, 0), b2], closed=False)), unit * 0.72), ink, BASE)
         shade = canvas.stroke(pen.put([flat[17] + (-wide * 0.22, 0.045), flat[17] + (0, 0.055), flat[17] + (wide * 0.22, 0.045)]), unit * 0.8)
-        canvas.paint(shade, ramps["beard"] if looks.beard else skin, SHADE)
+        if not looks.woman:
+            canvas.paint(shade, ramps["beard"] if looks.beard else skin, SHADE)
         return
     tall = {"teeth": 0.055, "shout": 0.125, "ouch": 0.085, "open": 0.06}[kind]
     w = wide * {"teeth": 0.56, "shout": 0.50, "ouch": 0.44, "open": 0.34}[kind]
@@ -387,6 +492,8 @@ def draw_mouth(canvas, ramps, pen, flat, kind, unit, looks):
     hole = np.array([[-w, -tall * 0.2], [-w * 0.55, -tall], [w * 0.55, -tall], [w, -tall * 0.2], [w * 0.62, tall], [-w * 0.62, tall]]) + c
     canvas.paint(canvas.fill(spline(pen.put(scaled(hole, c, 1.16, 1.0) + (0, 0)))) | canvas.fill(spline(pen.put(scaled(hole, c, 1.1, 1.26)))), ink, BASE)
     m = canvas.fill(spline(pen.put(hole)))
+    if looks.woman:
+        canvas.paint(canvas.stroke(pen.put(spline(np.vstack([scaled(hole, c, 1.12, 1.30), scaled(hole, c, 1.12, 1.30)[:1]]), closed=False)), unit * 1.1, taper=False), lip, BASE)
     canvas.paint(m, ramps["mouth"], BASE)
     teeth = canvas.fill(pen.put([c + (-w, -tall * 1.2), c + (w, -tall * 1.2), c + (w, -tall * 0.25), c + (-w, -tall * 0.25)]))
     if kind == "teeth":
@@ -404,8 +511,8 @@ def glass_shape(looks):
     return np.stack([np.sign(c) * np.abs(c) ** n * wide, np.sign(s) * np.abs(s) ** n * tall], axis=1)
 
 
-def draw_glasses(canvas, looks, ramps, pen, unit):
-    face, frame = looks.face, ramps["frame"]
+def draw_glasses(canvas, looks, ramps, pen, face, unit):
+    frame = ramps["frame"]
     ring = glass_shape(looks)
     front = max(face[EYE["near"], 2].max(), face[168, 2]) + 0.02
     middles = {}

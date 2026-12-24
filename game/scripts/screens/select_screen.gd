@@ -1,66 +1,114 @@
 extends "res://scripts/screens/screen.gd"
-## Pick each player's fighter and colour. Left and right change the fighter, up
-## and down the colour.
+## Who fights? The screen is split in two. With two players, each chooses in their own
+## half, at the same time. Alone, you choose for yourself first and then for the other side.
 
 const Cpu := preload("res://scripts/cpu/cpu_player.gd")
-const AvatarStore := preload("res://scripts/avatars/avatar_store.gd")
-const COLUMNS := 4
-const SHOWN_ROWS := 4
-const CELL := 34
-const GRID := Vector2(248, 74)
+const PhotoHelper := preload("res://scripts/avatars/photo_helper.gd")
+const PlayerSide := preload("res://scripts/screens/player_side.gd")
 
 var config := {}
-var roster: Array = [""]       # fighter ids, the mannequin first
-var fighters := [0, 0]         # places in the roster
+var again := false             # coming from a match, so "keep" the same avatar is possible
 var picks := [0, 1]            # colours
-var ready_players := [false, false]
+var sides: Array[PlayerSide] = [PlayerSide.new(), PlayerSide.new()]
+var helper := PhotoHelper.new()
 var leaving := 0
 
 
 func _ready() -> void:
+	back_label = "MENU"
 	picks = config.get("colours", [0, 1]).duplicate()
-	roster += AvatarStore.ids()
+	add_child(helper)
 	for player in 2:
-		fighters[player] = maxi(0, roster.find(config["fighters"][player]))
+		var side := sides[player]
+		side.app = app
+		side.screen = self
+		side.helper = helper
+		side.player = player
+		side.role = _role(player)
+		side.is_person = player == 0 or _two_players()
+		side.before = config["fighters"][player] if again else ""
+		side.changed.connect(_on_changed)
+		side.left.connect(_on_left.bind(player))
+		add_child(side)
+		side.position = Vector2(320 * player, 0)
+	_on_changed()
 
 
-## Against the computer, player 1 picks for both, one after the other.
+func _two_players() -> bool:
+	return config["mode"] == "versus"
+
+
+func _role(player: int) -> String:
+	if player == 0:
+		return "PLAYER 1" if _two_players() else "YOU"
+	return {"versus": "PLAYER 2", "cpu": "COMPUTER", "training": "PARTNER"}[config["mode"]]
+
+
+func change_colour(step: int, player: int) -> void:
+	picks[player] = posmod(picks[player] + step, Ui.COLOURS.size())
+	if picks[player] == picks[1 - player]:
+		picks[player] = posmod(picks[player] + step, Ui.COLOURS.size())
+
+
+func _on_changed() -> void:
+	if not _two_players():
+		sides[1].waiting_for = "" if sides[0].is_ready else "CHOOSE YOUR OWN FIGHTER FIRST"
+	leaving = 24 if sides[0].is_ready and sides[1].is_ready else 0
+
+
+## Back on a player's first page.
+func _on_left(player: int) -> void:
+	if player == 1 and not _two_players():
+		sides[0].on_action("back", 0)
+	else:
+		app.open("title")
+
+
+## Alone, the keys and buttons go to the side that is choosing.
 func _who(player: int) -> int:
-	if config["mode"] == "versus":
+	if _two_players():
 		return player
-	return 1 if ready_players[0] else 0
+	return 1 if sides[0].is_ready else 0
+
+
+# --- Controls -----------------------------------------------------------------
+
+func mouse_leave() -> void:
+	Sound.play("back")
+	app.open("title")
+
+
+func mouse_back(event: InputEvent) -> bool:
+	if event is not InputEventMouse or leaving > 0:
+		return false
+	var over := back_rect().grow(3).has_point(event.position)
+	for side in sides:
+		side.back_lit = false
+	if over or event.position.y < 34:
+		return super(event)
+	back_lit = false
+	return sides[int(event.position.x >= 320)].mouse_back(event)
+
+
+func on_event(event: InputEvent) -> bool:
+	if leaving > 0:
+		return true
+	if event is InputEventMouse:
+		return sides[int(event.position.x >= 320)].on_event(event)
+	for side in sides:
+		if side.is_typing():
+			return side.on_event(event)      # the keyboard belongs to whoever is typing
+	if event is InputEventKey and event.pressed and not event.echo:
+		for player in 2:
+			if event.physical_keycode == Settings.keys[player][5]:       # heavy punch: back
+				on_action("back", player)
+				return true
+	return false
 
 
 func on_action(action: String, player: int) -> void:
-	if leaving > 0:
-		return
-	var who := _who(player)
-	match action:
-		"left", "right":
-			if not ready_players[who] and roster.size() > 1:
-				fighters[who] = posmod(fighters[who] + (1 if action == "right" else -1), roster.size())
-				Sound.play("move")
-		"up", "down":
-			if not ready_players[who]:
-				var step := 1 if action == "down" else -1
-				picks[who] = posmod(picks[who] + step, Ui.COLOURS.size())
-				if picks[who] == picks[1 - who]:
-					picks[who] = posmod(picks[who] + step, Ui.COLOURS.size())
-				Sound.play("move")
-		"ok", "start":
-			if not ready_players[who]:
-				ready_players[who] = true
-				Sound.play("choose")
-				if ready_players[0] and ready_players[1]:
-					leaving = 24
-		"back":
-			Sound.play("back")
-			if config["mode"] == "versus" and ready_players[who]:
-				ready_players[who] = false
-			elif config["mode"] != "versus" and ready_players[0]:
-				ready_players = [false, false]
-			else:
-				app.open("title")
+	if leaving == 0:
+		sides[_who(player)].on_action(action, player)
 
 
 func _physics_process(delta: float) -> void:
@@ -69,84 +117,22 @@ func _physics_process(delta: float) -> void:
 		leaving -= 1
 		if leaving == 0:
 			config["colours"] = picks
-			config["fighters"] = _chosen()
+			config["fighters"] = [sides[0].fighter, sides[1].fighter]
 			app.open("versus", {"config": config})
 
 
-func _chosen() -> Array:
-	return [roster[fighters[0]], roster[fighters[1]]]
-
-
-func _role(player: int) -> String:
-	if player == 0:
-		return "PLAYER 1"
-	return {"versus": "PLAYER 2", "cpu": "COMPUTER", "training": "PARTNER"}[config["mode"]]
-
-
-## False for the computer's side until player 1 is ready.
-func _is_choosing(player: int) -> bool:
-	return config["mode"] == "versus" or _who(0) == player or ready_players[player]
-
-
 func _draw() -> void:
-	Ui.backdrop(self, 250)
-	Ui.center(self, "CHOOSE YOUR FIGHTER", 36, Ui.GOLD, 16)
-	for player in 2:
-		var middle := 124.0 if player == 0 else 516.0
-		var color: Color = Ui.COLOURS[picks[player]]
-		var id: String = roster[fighters[player]]
-		var light: Color = app.light_for({"fighters": _chosen()}, player)
-		if not _is_choosing(player):
-			light = light.darkened(0.55)
-		draw_rect(Rect2(middle - 48, 250, 96, 5), Color(0, 0, 0, 0.35))
-		var frame := "win_%d" % (clock / 14 % 2) if ready_players[player] else idle_frame(player * 16)
-		AvatarStore.skin(id).draw(self, frame, Vector2(middle, 253), 1 if player == 0 else -1, color, light, 1.75)
-		Ui.center(self, _role(player), 270, color, 8, middle)
-		if ready_players[player]:
-			Ui.center(self, AvatarStore.name_of(id), 286, Ui.CREAM, 8, middle)
-			Ui.center(self, "READY!", 300, Ui.GREEN, 8, middle)
-		elif _is_choosing(player):
-			Ui.center(self, "< %s >" % AvatarStore.name_of(id), 286, Ui.CREAM, 8, middle)
-			draw_rect(Rect2(middle - 44, 292, 10, 10), color)
-			Ui.text(self, Ui.COLOUR_NAMES[picks[player]], Vector2(middle - 28, 301), Ui.GREY)
-	_draw_roster()
-	if config["mode"] == "versus":
-		var keys := Settings.keys
-		Ui.center(self, "%s/%s: FIGHTER  %s/%s: COLOUR" % [Settings.key_name(keys[0][2]), Settings.key_name(keys[0][3]),
-			Settings.key_name(keys[0][0]), Settings.key_name(keys[0][1])], 320, Ui.GREY, 8, 160)
-		Ui.center(self, "%s: READY" % Settings.key_name(keys[0][4]), 332, Ui.GREY, 8, 160)
-		Ui.center(self, "LEFT/RIGHT: FIGHTER  UP/DOWN: COLOUR", 320, Ui.GREY, 8, 480)
-		Ui.center(self, "%s: READY" % Settings.key_name(keys[1][4]), 332, Ui.GREY, 8, 480)
-	else:
-		if config["mode"] == "cpu":
-			Ui.center(self, "LEVEL: " + Cpu.LEVEL_NAMES[config["level"]], 56, Ui.CREAM)
-		Ui.center(self, "LEFT/RIGHT: FIGHTER    UP/DOWN: COLOUR    ENTER: READY", 326, Ui.GREY)
-	Ui.center(self, "ESC: BACK", 350, Ui.GREY)
-
-
-func _draw_roster() -> void:
-	if roster.size() == 1:
-		Ui.center(self, "WANT TO BE", 140, Ui.CREAM)
-		Ui.center(self, "IN THE GAME?", 154, Ui.CREAM)
-		Ui.center(self, "MAIN MENU,", 178, Ui.GOLD)
-		Ui.center(self, "THEN FIGHTERS", 192, Ui.GOLD)
-		return
-	# Scrolls with whoever is choosing.
-	var lead: int = fighters[_who(0)] / COLUMNS
-	var first := clampi(lead - 1, 0, maxi(0, (roster.size() - 1) / COLUMNS - SHOWN_ROWS + 1))
-	for i in roster.size():
-		var row := i / COLUMNS - first
-		if row < 0 or row >= SHOWN_ROWS:
-			continue
-		var cell := Rect2(GRID + Vector2(i % COLUMNS * (CELL + 2), row * (CELL + 6)), Vector2(CELL, CELL))
-		draw_rect(cell, Ui.PANEL)
-		AvatarStore.skin(roster[i]).draw_face(self, cell.position + Vector2(3, 3), Ui.GREY)
-		draw_rect(cell, Color("56536f"), false, 1.0)
+	Ui.backdrop(self)
+	draw_rect(Rect2(319, 34, 2, 296), Color("56536f"))
+	Ui.center(self, "WHO FIGHTS?", 26, Ui.GOLD, 16)
+	if config["mode"] == "cpu":
+		Ui.right(self, "LEVEL: " + Cpu.LEVEL_NAMES[config["level"]], 632, 22, Ui.GREY)
+	var keys := Settings.keys
+	if _two_players():
 		for player in 2:
-			if fighters[player] == i and _is_choosing(player):
-				# Both players can be on the same fighter, so each marks two sides.
-				var color: Color = Ui.COLOURS[picks[player]]
-				var corner := cell.position if player == 0 else cell.end
-				var inward := 1 if player == 0 else -1
-				draw_line(corner, corner + Vector2(CELL * inward, 0), color, 3.0)
-				draw_line(corner, corner + Vector2(0, CELL * inward), color, 3.0)
+			var move := "ARROWS" if player == 1 and keys[1].slice(0, 4) == Settings.DEFAULT_KEYS[1].slice(0, 4) else \
+				"".join([0, 2, 1, 3].map(func(i: int) -> String: return Settings.key_name(keys[player][i])))
+			Ui.center(self, "%s: MOVE  %s: OK  %s: BACK" % [move, Settings.key_name(keys[player][4]), Settings.key_name(keys[player][5])],
+				346, Ui.GREY, 8, 160 + 320 * player)
+	else:
+		Ui.center(self, "ARROWS OR MOUSE: MOVE    ENTER: OK    ESC: BACK", 346, Ui.GREY)

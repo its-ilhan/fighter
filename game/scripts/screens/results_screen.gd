@@ -10,6 +10,7 @@ var replay: RefCounted
 
 
 func _ready() -> void:
+	back_label = "MENU"
 	list_top = 246
 	row_height = 18
 	items = [
