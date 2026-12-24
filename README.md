@@ -127,10 +127,15 @@ gamepads, the first is player 1. Playing alone, the gamepad is always yours.
 | Crouch punch, uppercut, sweep | Hold down + light, heavy, kick |
 | Jump kick | Any attack in the air |
 | Throw | Light + heavy together. Beats blocking. Press it too to break free |
-| Energy ball | Roll down, down-forward, forward, then light |
-| Charge | Roll down, down-forward, forward, then heavy |
-| Ground slam | Roll down, down-back, back, then light or heavy |
+| Energy ball | Down, forward, then light |
+| Charge | Down, forward, then heavy |
+| Ground slam | Down, back, then light or heavy |
 | Easy combo | Light, then heavy, then charge |
+
+Forward is towards the other fighter, back is away. For the last three special moves you
+can tap the keys one by one or roll from one to the next. Training shows the name of every
+move you do, and **Moves** in the menu shows your own keys. How long you may take is
+`motion_frames` in `game/data/template_fighter.json` (20 is a third of a second a step).
 
 Standing block stops everything except sweeps, ground slams and throws, and you
 can walk slowly while holding it. Crouching block stops everything except jump

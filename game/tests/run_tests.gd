@@ -34,6 +34,7 @@ func _initialize() -> void:
 		test_blocking()
 		test_combo()
 		test_motion_and_buffer()
+		test_special_moves()
 		test_trade_and_mirror()
 		test_corner_and_sides()
 		test_rounds()
@@ -204,6 +205,63 @@ func test_motion_and_buffer() -> void:
 	sim = new_fight(300)
 	play(sim, [[Bits.LIGHT, 0, 60]])
 	check(sim.fighters[0].state == S.IDLE, "holding a button attacks only once")
+
+
+## Every way that people press "down, forward, button" on a keyboard, one tick at a time.
+## d = down, f = forward (or back), b = the button, and how long each step lasts.
+const WAYS := {
+	"tapping one by one": [["d", 5], ["", 3], ["f", 5], ["", 3], ["b", 4]],
+	"tapping slowly": [["d", 8], ["", 7], ["f", 8], ["", 6], ["b", 5]],
+	"holding every key": [["d", 7], ["df", 7], ["dfb", 5]],
+	"rolling": [["d", 6], ["df", 4], ["f", 5], ["fb", 5]],
+	"rolling slowly": [["d", 13], ["df", 6], ["f", 8], ["fb", 5]],
+	"a perfect roll": [["d", 3], ["df", 2], ["f", 1], ["fb", 4]],
+	"no overlap": [["d", 6], ["f", 6], ["fb", 4]],
+	"forward and button together": [["d", 8], ["dfb", 5]],
+	"the button a bit early": [["d", 6], ["", 2], ["b", 3], ["fb", 4]],
+	"the button early, down held": [["d", 6], ["db", 4], ["dfb", 4]],
+	"while walking": [["f", 18], ["df", 5], ["f", 4], ["fb", 4]],
+}
+
+
+func test_special_moves() -> void:
+	for want: Array in [["energy_ball", 1, Bits.LIGHT], ["charge", 1, Bits.HEAVY], ["ground_slam", -1, Bits.LIGHT], ["ground_slam", -1, Bits.HEAVY]]:
+		var wrong := []
+		for way: String in WAYS:
+			for who in 2:
+				for side in [1, -1]:
+					var sim := new_fight(300)
+					sim.fighters[0].x *= side if who == 0 else -side
+					sim.fighters[1].x *= side if who == 0 else -side
+					sim.tick(0, 0)
+					var ahead: int = Bits.RIGHT if side * want[1] > 0 else Bits.LEFT
+					var came := ""
+					for step: Array in WAYS[way] + [["", 12]]:
+						var bits: int = (Bits.DOWN if "d" in step[0] else 0) | (ahead if "f" in step[0] else 0) | (want[2] if "b" in step[0] else 0)
+						for i: int in step[1]:
+							sim.tick(bits if who == 0 else 0, bits if who == 1 else 0)
+							if sim.fighters[who].move >= 0:
+								came = data.moves[sim.fighters[who].move]["id"]
+					if came != want[0]:
+						wrong.append("%s (player %d, side %d): %s" % [way, who + 1, side, came])
+		check(wrong.is_empty(), "%s with %s works in all %d ways of pressing: %s" % [want[0], "light" if want[2] == Bits.LIGHT else "heavy", WAYS.size(), wrong])
+	# And the plain moves have to stay what they are.
+	var plain := {"crouch_punch": [[Bits.DOWN, 12], [Bits.DOWN | Bits.LIGHT, 3]], "uppercut": [[Bits.DOWN, 3], [Bits.DOWN | Bits.HEAVY, 3]],
+		"light_punch": [[Bits.RIGHT, 20], [Bits.RIGHT | Bits.LIGHT, 3]], "heavy_punch": [[Bits.LEFT, 20], [Bits.LEFT | Bits.HEAVY, 3]],
+		"sweep": [[Bits.DOWN, 3], [Bits.DOWN | Bits.KICK, 3]], "kick": [[Bits.KICK, 3]]}
+	plain["crouch_punch "] = [[Bits.RIGHT, 20], [Bits.RIGHT | Bits.DOWN, 3], [Bits.RIGHT | Bits.DOWN | Bits.LIGHT, 3]]
+	plain["light_punch "] = [[Bits.DOWN, 20], [0, 24], [Bits.RIGHT, 4], [Bits.RIGHT | Bits.LIGHT, 3]]
+	plain["throw"] = [[Bits.LIGHT | Bits.HEAVY, 2]]
+	plain["taunt"] = [[Bits.TAUNT, 2]]
+	plain["jump_kick"] = [[Bits.UP, 12], [Bits.KICK, 2]]
+	var wrong := []
+	for id: String in plain:
+		var sim := new_fight(300)
+		play(sim, plain[id].map(func(step: Array) -> Array: return [step[0], 0, step[1]]) + [[0, 0, 4]])
+		var came: String = data.moves[sim.fighters[0].move]["id"] if sim.fighters[0].move >= 0 else ""
+		if came != id.strip_edges():
+			wrong.append("%s gave %s" % [id, came])
+	check(wrong.is_empty(), "the other moves are never mistaken for a special move: %s" % [wrong])
 
 
 func test_trade_and_mirror() -> void:

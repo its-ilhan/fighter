@@ -6,6 +6,8 @@ extends RefCounted
 ## 1 pixel = 256 position units.
 const SUB := 256
 const LEVELS := ["high", "mid", "low", "overhead", "throw"]
+## What light and heavy do without any other direction than down.
+const PUNCHES := ["light_punch", "heavy_punch", "crouch_punch", "uppercut"]
 const BOXES_PATH := "res://data/boxes.json"
 
 var stats: Dictionary = {}
@@ -100,6 +102,8 @@ func _load_move(id: String) -> Dictionary:
 	move["slide_to"] = int(slide[1])
 	move["slide_speed"] = sub(slide[2])
 	move["reach"] = sub(raw.get("reach", 0))
+	move["special"] = raw.get("special", false)
+	move["button"] = id in PUNCHES
 	move["shoots"] = raw.has("ball")
 	if raw.has("ball"):
 		move["ball_speed"] = sub(raw["ball"]["speed"])

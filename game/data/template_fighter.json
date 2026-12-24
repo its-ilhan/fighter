@@ -15,7 +15,7 @@
 	"getup_frames": 20,
 	"tap_frames": 12,
 	"buffer_frames": 6,
-	"motion_frames": 16,
+	"motion_frames": 20,
 	"max_juggle": 2,
 	"pushboxes": {
 		"stand": [-17, 0, 34, 72],

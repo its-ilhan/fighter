@@ -12,6 +12,14 @@ const TIPS := {
 	"taunt": "JUST FOR SHOW",
 }
 
+## The keys of every move, in order. More than one in a step means together.
+const KEYS := {
+	"light_punch": [["light"]], "heavy_punch": [["heavy"]], "kick": [["kick"]], "crouch_punch": [["down", "light"]],
+	"uppercut": [["down", "heavy"]], "sweep": [["down", "kick"]], "jump_kick": [["up"], ["kick"]],
+	"charge": [["down"], ["forward"], ["heavy"]], "ground_slam": [["down"], ["back"], ["light"]],
+	"energy_ball": [["down"], ["forward"], ["light"]], "throw": [["light", "heavy"]], "taunt": [["taunt"]],
+}
+
 var data := FighterData.new()
 var index := 0
 var play_clock := 0
@@ -68,11 +76,24 @@ func _draw() -> void:
 	AvatarStore.skin(Settings.fighters[0]).draw(self, frame, Vector2(514, 246), 1, Ui.COLOURS[0], Color.WHITE, 1.4)
 	if move["damage"] > 0:
 		Ui.text(self, "DAMAGE %d" % move["damage"], Vector2(454, 70), Ui.GREY)
-	Ui.center(self, TIPS.get(move["id"], ""), 284, Ui.GREEN)
-	Ui.center(self, "COMBO: LIGHT, THEN HEAVY, THEN CHARGE", 304, Ui.CREAM)
-	Ui.center(self, "DOUBLE-TAP FORWARD TO RUN", 318, Ui.CREAM)
+	Ui.center(self, TIPS.get(move["id"], ""), 276, Ui.GREEN)
+	for player in 2:
+		Ui.center(self, "PLAYER %d: %s" % [player + 1, _keys(move["id"], player)], 294, Ui.COLOURS[player].lightened(0.25), 8, 176 + 288 * player)
+	Ui.center(self, "FORWARD = TOWARDS THE OTHER FIGHTER, BACK = AWAY", 310, Ui.CREAM)
+	Ui.center(self, "COMBO: LIGHT, THEN HEAVY, THEN CHARGE    RUN: TAP FORWARD TWICE", 325, Ui.CREAM)
 	Ui.center(self, "UP / DOWN OR MOUSE: LOOK    ESC: BACK", 346, Ui.GREY)
 
 
 func _short(how: String) -> String:
-	return how.replace("down, down-forward, forward", "DOWN TO FORWARD").replace("down, down-back, back", "DOWN TO BACK").to_upper()
+	return how.to_upper()
+
+
+## With the player's own keys, as if player 1 is on the left and player 2 on the right.
+func _keys(id: String, player: int) -> String:
+	var steps := []
+	for step: Array in KEYS.get(id, []):
+		steps.append(" + ".join(step.map(func(action: String) -> String:
+			if action in ["forward", "back"]:
+				action = "right" if (action == "forward") == (player == 0) else "left"
+			return Settings.key_name(Settings.keys[player][Settings.ACTIONS.find(action)]))))
+	return ", ".join(steps)

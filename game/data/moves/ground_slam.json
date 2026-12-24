@@ -1,6 +1,7 @@
 {
 	"name": "Ground Slam",
-	"input": "down, down-back, back + light or heavy",
+	"input": "down, back, light or heavy",
+	"special": true,
 	"stance": "stand",
 	"startup": 20,
 	"active": 6,

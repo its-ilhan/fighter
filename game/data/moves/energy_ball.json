@@ -1,6 +1,7 @@
 {
 	"name": "Energy Ball",
-	"input": "down, down-forward, forward + light",
+	"input": "down, forward, light",
+	"special": true,
 	"stance": "stand",
 	"startup": 13,
 	"active": 2,

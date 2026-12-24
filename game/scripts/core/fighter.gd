@@ -8,7 +8,8 @@ const FighterData := preload("res://scripts/core/fighter_data.gd")
 enum State { IDLE, WALK_F, WALK_B, CROUCH, BLOCK, RUN, PREJUMP, JUMP, LAND, ATTACK,
 	BLOCKSTUN, HITSTUN, LAUNCHED, THROWING, HELD, DOWN, GETUP, KO, WIN, DIZZY }
 
-const HISTORY := 24
+const HISTORY := 48
+const EARLY := 6             # ticks an attack button may come before the last direction
 const NOT_PRESSED := 99
 const THROW_HOLD := 16      # ticks the victim is held before being thrown
 const THROW_END := 36
@@ -39,6 +40,8 @@ var jump_dir := 0
 var held := 0
 var wanted := -1               # the move meant by the last button press
 var wanted_age := NOT_PRESSED  # ticks since that press
+var last_button := 0           # the last light or heavy press, and the ticks since then
+var button_age := NOT_PRESSED
 var tap_dir := 0               # last left or right tap, for double-tap to run
 var tap_age := NOT_PRESSED
 var run_age := NOT_PRESSED     # ticks since a double tap
@@ -102,6 +105,18 @@ func read_input(bits: int) -> void:
 	if pressed & (Bits.LIGHT | Bits.HEAVY | Bits.KICK | Bits.TAUNT):
 		wanted = _meant_move(pressed)
 		wanted_age = 0
+	button_age = mini(button_age + 1, NOT_PRESSED)
+	if pressed & (Bits.LIGHT | Bits.HEAVY):
+		last_button = pressed & (Bits.LIGHT | Bits.HEAVY)
+		button_age = 0
+	elif pressed & (Bits.LEFT | Bits.RIGHT) and button_age <= EARLY:
+		# On a keyboard the button often comes a moment before the last direction.
+		# Down has to be older than the button: "heavy, down, forward, heavy" is a combo.
+		var late := _special(last_button) if _was_down(button_age + 1) else -1
+		if late >= 0:
+			wanted = late
+			wanted_age = 0
+			button_age = NOT_PRESSED
 	for direction: int in [1, -1]:
 		if pressed & (Bits.RIGHT if direction == 1 else Bits.LEFT):
 			if tap_dir == direction and tap_age <= data.stats["tap_frames"]:
@@ -113,6 +128,7 @@ func read_input(bits: int) -> void:
 func clear_buffer() -> void:
 	wanted = -1
 	wanted_age = NOT_PRESSED
+	button_age = NOT_PRESSED
 	tap_age = NOT_PRESSED
 	run_age = NOT_PRESSED
 
@@ -123,10 +139,9 @@ func _meant_move(pressed: int) -> int:
 	if pressed & (Bits.LIGHT | Bits.HEAVY):
 		if held & Bits.LIGHT and held & Bits.HEAVY:
 			return data.move_ids["throw"]
-		if did_motion([6, 3, 2]):
-			return data.move_ids["charge" if pressed & Bits.HEAVY else "energy_ball"]
-		if did_motion([4, 1, 2]):
-			return data.move_ids["ground_slam"]
+		var special := _special(pressed)
+		if special >= 0:
+			return special
 	if pressed & Bits.HEAVY:
 		return data.move_ids["uppercut" if crouching else "heavy_punch"]
 	if pressed & Bits.KICK:
@@ -142,17 +157,59 @@ func buffered_move() -> int:
 	return wanted if wanted_age <= data.stats["buffer_frames"] else -1
 
 
-## True if the directions were rolled in the last few ticks. The list is newest
-## first, as number-pad digits: [6, 3, 2] = down, down-forward, forward.
-func did_motion(motion: Array) -> bool:
-	var found := 0
-	for i: int in data.stats["motion_frames"]:
-		var bits := history[posmod(history_pos - i, HISTORY)]
-		if Bits.numpad(bits, facing) == motion[found]:
-			found += 1
-			if found == motion.size():
-				return true
+## True if down was pressed shortly before the tick that is this old.
+func _was_down(age: int) -> bool:
+	for i in range(age, mini(age + _motion_ticks(), HISTORY)):
+		if _down(i):
+			return true
 	return false
+
+
+func _motion_ticks() -> int:
+	return mini(data.stats["motion_frames"], HISTORY / 2 - 2)
+
+
+## The special move for a light or heavy press after these directions, or -1.
+func _special(button: int) -> int:
+	match motion():
+		1:
+			if button & Bits.HEAVY:
+				return data.move_ids["charge"]
+			if ball_on == 0:                # one ball at a time: until then it's a punch
+				return data.move_ids["energy_ball"]
+		-1:
+			return data.move_ids["ground_slam"]
+	return -1
+
+
+## 1 after "down, forward", -1 after "down, back", 0 after anything else. Rolling from one
+## key to the next works, and so does tapping them one by one: only the order counts, and
+## that there isn't too long between them.
+func motion() -> int:
+	var steps := _motion_ticks()
+	for i in steps:
+		var side := _side(i)
+		# The moment that forward or back was pressed, or was left when down was let go.
+		if side == 0 or (side == _side(i + 1) and not (_down(i + 1) and not _down(i))):
+			continue
+		for j in range(i + 1, i + 1 + steps):
+			if _down(j):
+				return side * facing
+		return 0
+	return 0
+
+
+func _past(age: int) -> int:
+	return history[posmod(history_pos - age, HISTORY)]
+
+
+func _side(age: int) -> int:
+	var bits := _past(age)
+	return 1 if bits & Bits.RIGHT else (-1 if bits & Bits.LEFT else 0)
+
+
+func _down(age: int) -> bool:
+	return _past(age) & Bits.DOWN != 0
 
 
 # --- State machine ----------------------------------------------------------
@@ -288,6 +345,8 @@ func _start_move(id: int) -> void:
 		vx = 0
 	wanted = -1
 	wanted_age = NOT_PRESSED
+	if data.moves[id]["special"]:
+		history.fill(held)            # the same directions don't count twice
 
 
 func _attack(other_x: int) -> void:
@@ -296,6 +355,10 @@ func _attack(other_x: int) -> void:
 	# Light and heavy are never pressed on exactly the same tick, so the first
 	# few ticks of a punch can still turn into a throw.
 	if next == data.move_ids["throw"] and state_frame <= 4 and info["stance"] != "air" and move != next:
+		_start_move(next)
+		return
+	# The same goes for special moves, when the button came a little early.
+	if next >= 0 and data.moves[next]["special"] and state_frame <= EARLY + 2 and info["button"]:
 		_start_move(next)
 		return
 	# A move that connected can be cancelled into certain other moves: a combo.
@@ -435,7 +498,7 @@ func save() -> PackedInt64Array:
 	var out := PackedInt64Array([x, y, vx, vy, push_vx, facing, health, state, state_frame,
 		move, move_hit, low, stun, hitstop, combo, juggle, air_used, jump_dir, held,
 		wanted, wanted_age, tap_dir, tap_age, run_age, safe, ball_on, ball_x, ball_y, ball_dir,
-		history_pos])
+		history_pos, last_button, button_age])
 	for value in history:
 		out.append(value)
 	return out
@@ -472,5 +535,7 @@ func restore(s: PackedInt64Array) -> void:
 	ball_y = s[27]
 	ball_dir = s[28]
 	history_pos = s[29]
+	last_button = s[30]
+	button_age = s[31]
 	for i in HISTORY:
-		history[i] = s[30 + i]
+		history[i] = s[32 + i]

@@ -28,6 +28,8 @@ var trail := [1.0, 1.0]     # the slow red part of each health bar
 var combo_text := ["", ""]
 var combo_time := [0, 0]
 var last_hit := ""
+var move_name := ["", ""]      # in training: what was just done, and for how long to show it
+var move_time := [0, 0]
 var input_log := [[], []]
 
 
@@ -49,6 +51,10 @@ func on_tick(sim: MatchSim, inputs: Array) -> void:
 		elif fighter.combo == 0 or fighter.health == 0:
 			trail[i] = maxf(fill, trail[i] - 0.012)
 		combo_time[i] = maxi(0, combo_time[i] - 1)
+		move_time[i] = maxi(0, move_time[i] - 1)
+		if sim.training and fighter.state == Fighter.State.ATTACK and fighter.state_frame == 1:
+			move_name[i] = fighter.data.moves[fighter.move]["name"].to_upper()
+			move_time[i] = 80
 		var log_i: Array = input_log[i]
 		if log_i.is_empty() or log_i[0][0] != inputs[i]:
 			log_i.push_front([inputs[i], 1])
@@ -157,6 +163,11 @@ func _draw_bars(sim: MatchSim) -> void:
 
 func _draw_messages(sim: MatchSim) -> void:
 	for i in 2:
+		if move_time[i] > 0:
+			if i == 0:
+				_text(move_name[i], Vector2(24, 116), CREAM, 16)
+			else:
+				_right(move_name[i], 616, 116, CREAM, 16)
 		if combo_time[i] > 0:
 			if i == 0:
 				_text(combo_text[i], Vector2(24, 92), GOLD, 16)
@@ -222,6 +233,7 @@ func _draw_controls(y: float) -> void:
 	draw_rect(Rect2(0, y - 13, 640, 100), Color(0, 0, 0, 0.8))
 	for i in 2:
 		if i == 1 and game.config["mode"] != "versus":
+			_text("DOWN, FORWARD, LIGHT: ENERGY BALL", Vector2(352, y), GREY)
 			_text("DOWN + ATTACK: LOW MOVES", Vector2(352, y + 14), GREY)
 			_text("LIGHT + HEAVY: THROW", Vector2(352, y + 26), GREY)
 			_text("TAP FORWARD TWICE: RUN", Vector2(352, y + 38), GREY)

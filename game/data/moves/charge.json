@@ -1,6 +1,7 @@
 {
 	"name": "Charge",
-	"input": "down, down-forward, forward + heavy",
+	"input": "down, forward, heavy",
+	"special": true,
 	"stance": "stand",
 	"startup": 12,
 	"active": 8,
