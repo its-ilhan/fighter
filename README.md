@@ -76,7 +76,8 @@ which move). To try one photo without the game, from the `pipeline` folder:
 ## Locations and finishers
 
 After both players are ready, choose where to fight: **Old Dhaka rooftop**, **Buriganga
-launch**, **Busy street**, or **Random**. **Change location** after a match goes there again.
+launch**, **Busy street**, or **Random**. A click only shows a location: **Fight here** or
+the OK button starts the fight. **Change location** after a match goes there again.
 
 When the last round ends with a knockout, the loser stands there, dizzy, for six seconds.
 A new press of an attack button picks the ending:

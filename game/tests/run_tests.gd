@@ -585,7 +585,11 @@ func test_mouse() -> void:
 	await process_frame
 	var place: Node = app.top()
 	_click(app, place._card(1).get_center())
-	check(place.config["stage"] == "launch" and Settings.stage == "launch" and place.leaving > 0, "a click on a location chooses it")
+	check(place.view.id == "launch" and place.leaving == 0 and not place.config.has("stage"), "a click on a location only shows it")
+	place.on_action("ok", 0)
+	check(place.leaving == 0, "pressing OK too early doesn't start the fight")
+	_click(app, place.BUTTON.get_center())
+	check(place.config["stage"] == "launch" and Settings.stage == "launch" and place.leaving > 0, "FIGHT HERE confirms the location")
 	app.open("stage", {"config": {"mode": "training", "fighters": ["", ""], "colours": [0, 1]}})
 	await process_frame
 	_click(app, app.top().back_rect().get_center())

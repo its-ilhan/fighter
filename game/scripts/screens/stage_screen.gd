@@ -1,14 +1,17 @@
 extends "res://scripts/screens/screen.gd"
 ## Where do you fight? Comes after both players are ready. The whole page shows the chosen
-## location, with both fighters already standing in it.
+## location, with both fighters already standing in it. Clicking a location only shows it: the
+## fight starts with the button under the pictures.
 
 const Stages := preload("res://scripts/view/stages.gd")
 const StageView := preload("res://scripts/view/stage_view.gd")
 const FighterView := preload("res://scripts/view/fighter_view.gd")
 const AvatarStore := preload("res://scripts/avatars/avatar_store.gd")
 const RANDOM := "random"
-const CARD := Vector2(132, 66)
+const CARD := Vector2(120, 56)
 const GAP := 12
+const BUTTON := Rect2(240, 321, 160, 19)
+const WAIT := 20              # ticks before a key counts, for players who press OK too often
 const GROUND := 246
 
 var config := {}
@@ -16,6 +19,8 @@ var choices: Array = Stages.ORDER + [RANDOM]
 var chosen := 0
 var view := StageView.new()
 var leaving := 0
+var over := -1                # the picture under the mouse
+var over_button := false
 
 
 func _ready() -> void:
@@ -34,7 +39,7 @@ func _show() -> void:
 
 func _card(i: int) -> Rect2:
 	var wide := choices.size() * (CARD.x + GAP) - GAP
-	return Rect2(Vector2(320 - wide / 2 + i * (CARD.x + GAP), 266), CARD)
+	return Rect2(Vector2(320 - wide / 2 + i * (CARD.x + GAP), 259), CARD)
 
 
 func _move_to(i: int) -> void:
@@ -63,7 +68,8 @@ func on_action(action: String, _player: int) -> void:
 		"right", "down":
 			_move_to(posmod(chosen + 1, choices.size()))
 		"ok", "start":
-			_choose()
+			if clock > WAIT:
+				_choose()
 		"back":
 			Sound.play("back")
 			if app.pages.size() > 1:
@@ -81,13 +87,18 @@ func on_event(event: InputEvent) -> bool:
 				on_action("back", player)
 				return true
 	if event is InputEventMouse:
+		var place := mouse_at(event)
+		var pressed: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
+		over_button = BUTTON.grow(2).has_point(place)
+		over = -1
 		for i in choices.size():
-			if _card(i).has_point(mouse_at(event)):
-				if event is InputEventMouseMotion or event.pressed:
-					_move_to(i)
-				if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-					_choose()
-				return true
+			if _card(i).has_point(place):
+				over = i
+		if pressed and over >= 0:
+			_move_to(over)
+		elif pressed and over_button:
+			_choose()
+		return over >= 0 or over_button
 	return false
 
 
@@ -120,14 +131,18 @@ func _draw() -> void:
 	var random: bool = choices[chosen] == RANDOM and leaving == 0
 	Ui.center(self, "RANDOM" if random else view.stage["name"], 44, Ui.GOLD, 16)
 	Ui.center(self, "A SURPRISE" if random else view.stage["about"], 61, Ui.GREY)
-	draw_rect(Rect2(0, 256, 640, 104), Color(Ui.PANEL, 0.78))
+	draw_rect(Rect2(0, 252, 640, 108), Color(Ui.PANEL, 0.78))
 	for i in choices.size():
 		var card := _card(i)
 		var lit := i == chosen
 		draw_rect(card, Ui.PANEL)
 		if choices[i] == RANDOM:
-			Ui.center(self, "?", card.end.y - 16, Ui.GOLD if lit else Ui.GREY, 32, card.get_center().x)
+			Ui.center(self, "?", card.end.y - 11, Ui.GOLD if lit else Ui.GREY, 32, card.get_center().x)
 		else:
-			draw_texture_rect_region(Stages.small(choices[i]), card.grow(-2), Rect2(12, 12, 296, 144), Color.WHITE if lit else Color(0.62, 0.6, 0.68))
-		draw_rect(card, Ui.GOLD if lit else Color("56536f"), false, 3.0 if lit else 2.0)
-	Ui.center(self, "LEFT / RIGHT OR MOUSE: LOOK    OK: FIGHT HERE    ESC: BACK", 350, Ui.GREY)
+			draw_texture_rect_region(Stages.small(choices[i]), card.grow(-2), Rect2(12, 12, 296, 133), Color.WHITE if lit else Color(0.8, 0.78, 0.86) if i == over else Color(0.62, 0.6, 0.68))
+		draw_rect(card, Ui.GOLD if lit else Ui.CREAM if i == over else Color("56536f"), false, 3.0 if lit else 2.0)
+	var sure := leaving > 0
+	draw_rect(BUTTON, Ui.GREEN if sure else Ui.GOLD if over_button else Color("3a3110"))
+	draw_rect(BUTTON, Ui.GREEN if sure else Ui.GOLD, false, 2.0)
+	Ui.center(self, "FIGHT HERE", BUTTON.position.y + 14, Color.WHITE if sure or over_button else Ui.GOLD)
+	Ui.center(self, "LEFT / RIGHT OR CLICK: LOOK    OK: FIGHT HERE    ESC: BACK", 354, Ui.GREY)

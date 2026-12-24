@@ -34,7 +34,8 @@ const WORDS := {
 	"OLD DHAKA ROOFTOP": "পুরান ঢাকার ছাদ", "SUNSET. KITES. NO SHOES PLEASE.": "সূর্যাস্ত, ঘুড়ি, আর জুতা খুলে আসা",
 	"BURIGANGA LAUNCH": "বুড়িগঙ্গার লঞ্চ", "MIDNIGHT ON THE RIVER.": "মাঝরাতে নদীর বুকে",
 	"BUSY STREET": "ব্যস্ত রাস্তা", "TEA, TRAFFIC AND A CROWD.": "চা, জ্যাম আর মানুষের ভিড়",
-	"LEFT / RIGHT OR MOUSE: LOOK    OK: FIGHT HERE    ESC: BACK": "বাম / ডান বা মাউস: দেখো    OK: এখানেই লড়ব    ESC: ফিরে যাও",
+	"FIGHT HERE": "এখানেই লড়ব",
+	"LEFT / RIGHT OR CLICK: LOOK    OK: FIGHT HERE    ESC: BACK": "বাম / ডান বা ক্লিক: দেখো    OK: এখানেই লড়ব    ESC: ফিরে যাও",
 	# The fight
 	"VS": "বনাম", "GET READY": "তৈরি হও", "FIGHT!": "লড়ো!", "K.O.": "কুপোকাত!", "TIME UP": "সময় শেষ", "DRAW": "ড্র",
 	"FINISH IT!": "শেষ করে দাও!", "KITE EXPRESS": "ঘুড়ি এক্সপ্রেস", "OVERBOARD!": "সোজা পানিতে!", "FREE RIDE": "ফ্রি রিকশা",
