@@ -69,16 +69,25 @@ func _picture(path: String) -> Texture2D:
 	return ImageTexture.create_from_image(image) if image != null else null
 
 
-## Draws one frame. "at" is the point on the ground under the fighter.
-func draw(on: CanvasItem, frame_name: String, at: Vector2, facing: int, tint: Color, light := Color.WHITE, zoom := 1.0) -> void:
+## Draws one frame. "at" is the point on the ground under the fighter. "turn" spins it
+## around that point. Only what is between the two heights above the ground is drawn.
+func draw(on: CanvasItem, frame_name: String, at: Vector2, facing: int, tint: Color, light := Color.WHITE, zoom := 1.0,
+		turn := 0.0, low := -500.0, high := 500.0) -> void:
 	if not frames.has(frame_name):
 		return
 	var frame: Array = frames[frame_name]
-	on.draw_set_transform(at, 0.0, Vector2(zoom * facing, zoom) / fine)
-	var place := Rect2(frame[1], frame[0].size)
-	on.draw_texture_rect_region(body, place, frame[0], light)
+	var from: Rect2 = frame[0]
+	var place := Rect2(frame[1], from.size)
+	var top := maxf(place.position.y, -high * fine)
+	var bottom := minf(place.end.y, -low * fine)
+	if bottom <= top:
+		return
+	from = Rect2(from.position + Vector2(0, top - place.position.y), Vector2(from.size.x, bottom - top))
+	place = Rect2(place.position.x, top, place.size.x, bottom - top)
+	on.draw_set_transform(at, turn, Vector2(zoom * facing, zoom) / fine)
+	on.draw_texture_rect_region(body, place, from, light)
 	if colour != null:
-		on.draw_texture_rect_region(colour, place, frame[0], tint * light)
+		on.draw_texture_rect_region(colour, place, from, tint * light)
 	on.draw_set_transform(Vector2.ZERO)
 
 

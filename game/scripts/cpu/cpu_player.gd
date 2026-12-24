@@ -65,6 +65,9 @@ func read(sim: MatchSim) -> int:
 	var mine := sim.fighters[me]
 	var other := sim.fighters[1 - me]
 	_remember(sim, other)
+	if sim.phase == MatchSim.Phase.FINISH and sim.match_winner == me:
+		# Looks at the dizzy loser for a second, and then picks something.
+		return [L, H, K][rng.randi_range(0, 2)] if sim.phase_ticks < MatchSim.FINISH_TICKS - 60 and chance(4) else 0
 	if sim.phase != MatchSim.Phase.FIGHT:
 		plan.clear()
 		return 0

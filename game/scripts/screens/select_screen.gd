@@ -1,5 +1,5 @@
 extends "res://scripts/screens/screen.gd"
-## Who fights? The screen is split in two. With two players, each chooses in their own
+## Who fights? After this comes the location. The screen is split in two. With two players, each chooses in their own
 ## half, at the same time. Alone, you choose for yourself first and then for the other side.
 
 const Cpu := preload("res://scripts/cpu/cpu_player.gd")
@@ -118,7 +118,7 @@ func _physics_process(delta: float) -> void:
 		if leaving == 0:
 			config["colours"] = picks
 			config["fighters"] = [sides[0].fighter, sides[1].fighter]
-			app.open("versus", {"config": config})
+			app.open("stage", {"config": config})
 
 
 func _draw() -> void:

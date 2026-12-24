@@ -1,0 +1,1545 @@
+{
+ "images": {
+  "props/kite_red": {
+   "size": [
+    20,
+    25
+   ],
+   "origin": [
+    10,
+    11
+   ],
+   "frames": 1
+  },
+  "props/kite_blue": {
+   "size": [
+    20,
+    25
+   ],
+   "origin": [
+    10,
+    11
+   ],
+   "frames": 1
+  },
+  "props/kite_green": {
+   "size": [
+    20,
+    25
+   ],
+   "origin": [
+    10,
+    11
+   ],
+   "frames": 1
+  },
+  "props/kite_pink": {
+   "size": [
+    20,
+    25
+   ],
+   "origin": [
+    10,
+    11
+   ],
+   "frames": 1
+  },
+  "props/big_kite": {
+   "size": [
+    160,
+    200
+   ],
+   "origin": [
+    80,
+    92
+   ],
+   "frames": 1
+  },
+  "props/pigeon": {
+   "size": [
+    20,
+    17
+   ],
+   "origin": [
+    10,
+    9
+   ],
+   "frames": 4
+  },
+  "props/pigeon_grey": {
+   "size": [
+    20,
+    17
+   ],
+   "origin": [
+    10,
+    9
+   ],
+   "frames": 4
+  },
+  "props/crow": {
+   "size": [
+    20,
+    17
+   ],
+   "origin": [
+    10,
+    9
+   ],
+   "frames": 4
+  },
+  "props/crow_sitting": {
+   "size": [
+    18,
+    14
+   ],
+   "origin": [
+    9,
+    13
+   ],
+   "frames": 2
+  },
+  "props/laundry": {
+   "size": [
+    142,
+    70
+   ],
+   "origin": [
+    4,
+    4
+   ],
+   "frames": 6
+  },
+  "props/bulbs_wide": {
+   "size": [
+    516,
+    44
+   ],
+   "origin": [
+    4,
+    4
+   ],
+   "frames": 2
+  },
+  "props/bulbs_deck": {
+   "size": [
+    764,
+    48
+   ],
+   "origin": [
+    4,
+    4
+   ],
+   "frames": 2
+  },
+  "props/rowing_boat": {
+   "size": [
+    104,
+    48
+   ],
+   "origin": [
+    52,
+    40
+   ],
+   "frames": 4
+  },
+  "props/far_ship": {
+   "size": [
+    124,
+    50
+   ],
+   "origin": [
+    62,
+    46
+   ],
+   "frames": 1
+  },
+  "props/car_light": {
+   "size": [
+    6,
+    2
+   ],
+   "origin": [
+    3,
+    1
+   ],
+   "frames": 1
+  },
+  "props/train": {
+   "size": [
+    380,
+    32
+   ],
+   "origin": [
+    190,
+    30
+   ],
+   "frames": 1
+  },
+  "props/cng": {
+   "size": [
+    92,
+    78
+   ],
+   "origin": [
+    46,
+    74
+   ],
+   "frames": 2
+  },
+  "props/car": {
+   "size": [
+    124,
+    50
+   ],
+   "origin": [
+    62,
+    46
+   ],
+   "frames": 2
+  },
+  "props/rickshaw": {
+   "size": [
+    170,
+    128
+   ],
+   "origin": [
+    78,
+    126
+   ],
+   "frames": 4
+  },
+  "props/seat_front": {
+   "size": [
+    70,
+    24
+   ],
+   "origin": [
+    78,
+    40
+   ],
+   "frames": 1
+  },
+  "props/pot": {
+   "size": [
+    104,
+    70
+   ],
+   "origin": [
+    52,
+    66
+   ],
+   "frames": 1
+  },
+  "props/rice": {
+   "size": [
+    120,
+    22
+   ],
+   "origin": [
+    60,
+    20
+   ],
+   "frames": 1
+  },
+  "props/bat": {
+   "size": [
+    16,
+    84
+   ],
+   "origin": [
+    8,
+    74
+   ],
+   "frames": 1
+  },
+  "props/life_ring": {
+   "size": [
+    28,
+    28
+   ],
+   "origin": [
+    14,
+    14
+   ],
+   "frames": 1
+  },
+  "props/stool": {
+   "size": [
+    20,
+    17
+   ],
+   "origin": [
+    10,
+    16
+   ],
+   "frames": 1
+  },
+  "props/disc": {
+   "size": [
+    36,
+    36
+   ],
+   "origin": [
+    18,
+    18
+   ],
+   "frames": 16
+  },
+  "props/hit_light": {
+   "size": [
+    48,
+    48
+   ],
+   "origin": [
+    24,
+    24
+   ],
+   "frames": 6
+  },
+  "props/hit_heavy": {
+   "size": [
+    84,
+    84
+   ],
+   "origin": [
+    42,
+    42
+   ],
+   "frames": 7
+  },
+  "props/hit_ko": {
+   "size": [
+    160,
+    160
+   ],
+   "origin": [
+    80,
+    80
+   ],
+   "frames": 9
+  },
+  "props/hit_ball": {
+   "size": [
+    84,
+    84
+   ],
+   "origin": [
+    42,
+    42
+   ],
+   "frames": 7
+  },
+  "props/guard": {
+   "size": [
+    52,
+    68
+   ],
+   "origin": [
+    26,
+    34
+   ],
+   "frames": 6
+  },
+  "props/dust": {
+   "size": [
+    52,
+    22
+   ],
+   "origin": [
+    26,
+    20
+   ],
+   "frames": 7
+  },
+  "props/splash": {
+   "size": [
+    112,
+    96
+   ],
+   "origin": [
+    56,
+    92
+   ],
+   "frames": 9
+  },
+  "props/star": {
+   "size": [
+    14,
+    14
+   ],
+   "origin": [
+    7,
+    7
+   ],
+   "frames": 1
+  },
+  "props/twinkle": {
+   "size": [
+    32,
+    32
+   ],
+   "origin": [
+    16,
+    16
+   ],
+   "frames": 5
+  },
+  "people/street_0": {
+   "size": [
+    68.0,
+    118.0
+   ],
+   "origin": [
+    34.0,
+    116.0
+   ],
+   "frames": 4
+  },
+  "people/street_1": {
+   "size": [
+    68.0,
+    117.0
+   ],
+   "origin": [
+    34.0,
+    115.0
+   ],
+   "frames": 4
+  },
+  "people/street_2": {
+   "size": [
+    70.0,
+    118.0
+   ],
+   "origin": [
+    35.0,
+    116.0
+   ],
+   "frames": 4
+  },
+  "people/street_3": {
+   "size": [
+    68.0,
+    117.0
+   ],
+   "origin": [
+    34.0,
+    115.0
+   ],
+   "frames": 4
+  },
+  "people/street_4": {
+   "size": [
+    69.0,
+    118.0
+   ],
+   "origin": [
+    34.0,
+    116.0
+   ],
+   "frames": 4
+  },
+  "people/street_5": {
+   "size": [
+    68.0,
+    118.0
+   ],
+   "origin": [
+    34.0,
+    116.0
+   ],
+   "frames": 4
+  },
+  "people/rooftop_0": {
+   "size": [
+    67.0,
+    117.0
+   ],
+   "origin": [
+    33.0,
+    115.0
+   ],
+   "frames": 4
+  },
+  "people/rooftop_1": {
+   "size": [
+    68.0,
+    118.0
+   ],
+   "origin": [
+    34.0,
+    116.0
+   ],
+   "frames": 4
+  },
+  "people/launch_0": {
+   "size": [
+    68.0,
+    118.0
+   ],
+   "origin": [
+    34.0,
+    116.0
+   ],
+   "frames": 4
+  },
+  "people/launch_1": {
+   "size": [
+    66.0,
+    117.0
+   ],
+   "origin": [
+    33.0,
+    115.0
+   ],
+   "frames": 4
+  },
+  "people/launch_2": {
+   "size": [
+    70.0,
+    118.0
+   ],
+   "origin": [
+    35.0,
+    116.0
+   ],
+   "frames": 4
+  },
+  "stages/rooftop_sky": {
+   "size": [
+    688,
+    320
+   ],
+   "origin": [
+    344,
+    292
+   ],
+   "frames": 1
+  },
+  "stages/rooftop_far": {
+   "size": [
+    760,
+    250
+   ],
+   "origin": [
+    380,
+    230
+   ],
+   "frames": 1
+  },
+  "stages/rooftop_middle": {
+   "size": [
+    856,
+    270
+   ],
+   "origin": [
+    428,
+    250
+   ],
+   "frames": 1
+  },
+  "stages/rooftop_near": {
+   "size": [
+    1000,
+    392
+   ],
+   "origin": [
+    500,
+    292
+   ],
+   "frames": 1
+  },
+  "stages/launch_sky": {
+   "size": [
+    688,
+    320
+   ],
+   "origin": [
+    344,
+    292
+   ],
+   "frames": 1
+  },
+  "stages/launch_far": {
+   "size": [
+    752,
+    250
+   ],
+   "origin": [
+    376,
+    230
+   ],
+   "frames": 1
+  },
+  "stages/launch_middle": {
+   "size": [
+    832,
+    220
+   ],
+   "origin": [
+    416,
+    200
+   ],
+   "frames": 1
+  },
+  "stages/launch_near": {
+   "size": [
+    1000,
+    392
+   ],
+   "origin": [
+    500,
+    292
+   ],
+   "frames": 1
+  },
+  "stages/street_sky": {
+   "size": [
+    688,
+    320
+   ],
+   "origin": [
+    344,
+    292
+   ],
+   "frames": 1
+  },
+  "stages/street_far": {
+   "size": [
+    752,
+    260
+   ],
+   "origin": [
+    376,
+    240
+   ],
+   "frames": 1
+  },
+  "stages/street_metro": {
+   "size": [
+    832,
+    190
+   ],
+   "origin": [
+    416,
+    170
+   ],
+   "frames": 1
+  },
+  "stages/street_shops": {
+   "size": [
+    928,
+    262
+   ],
+   "origin": [
+    464,
+    250
+   ],
+   "frames": 1
+  },
+  "stages/street_near": {
+   "size": [
+    1000,
+    392
+   ],
+   "origin": [
+    500,
+    292
+   ],
+   "frames": 1
+  }
+ },
+ "stages": {
+  "rooftop": {
+   "name": "OLD DHAKA ROOFTOP",
+   "about": "SUNSET. KITES. NO SHOES PLEASE.",
+   "music": "rooftop",
+   "ground": "stone",
+   "finisher": "kite",
+   "items": [
+    {
+     "image": "stages/rooftop_sky",
+     "at": [
+      0,
+      0
+     ],
+     "depth": 0.0
+    },
+    {
+     "image": "stages/rooftop_far",
+     "at": [
+      0,
+      0
+     ],
+     "depth": 0.18
+    },
+    {
+     "image": "props/kite_green",
+     "at": [
+      -60,
+      -196
+     ],
+     "depth": 0.2,
+     "path": [
+      26,
+      9,
+      7.0
+     ],
+     "sway": [
+      14,
+      5.0
+     ],
+     "string": [
+      40,
+      -62
+     ]
+    },
+    {
+     "image": "props/kite_blue",
+     "at": [
+      238,
+      -214
+     ],
+     "depth": 0.24,
+     "path": [
+      20,
+      11,
+      8.3
+     ],
+     "sway": [
+      12,
+      6.0
+     ],
+     "phase": 3.4,
+     "string": [
+      150,
+      -66
+     ]
+    },
+    {
+     "image": "stages/rooftop_middle",
+     "at": [
+      0,
+      0
+     ],
+     "depth": 0.45
+    },
+    {
+     "image": "props/pigeon",
+     "at": [
+      130,
+      -176
+     ],
+     "depth": 0.6,
+     "fps": 9,
+     "phase": 0.0,
+     "circle": [
+      120,
+      26,
+      13.0
+     ]
+    },
+    {
+     "image": "props/pigeon_grey",
+     "at": [
+      130,
+      -176
+     ],
+     "depth": 0.6,
+     "fps": 10,
+     "phase": 0.8200000000000001,
+     "circle": [
+      97,
+      19,
+      13.0
+     ]
+    },
+    {
+     "image": "props/pigeon",
+     "at": [
+      130,
+      -176
+     ],
+     "depth": 0.6,
+     "fps": 11,
+     "phase": 1.6400000000000001,
+     "circle": [
+      111,
+      24,
+      13.0
+     ]
+    },
+    {
+     "image": "props/pigeon_grey",
+     "at": [
+      130,
+      -176
+     ],
+     "depth": 0.6,
+     "fps": 9,
+     "phase": 1.8599999999999999,
+     "circle": [
+      88,
+      17,
+      13.0
+     ]
+    },
+    {
+     "image": "props/pigeon",
+     "at": [
+      130,
+      -176
+     ],
+     "depth": 0.6,
+     "fps": 10,
+     "phase": 2.68,
+     "circle": [
+      102,
+      22,
+      13.0
+     ]
+    },
+    {
+     "image": "props/pigeon",
+     "at": [
+      130,
+      -176
+     ],
+     "depth": 0.6,
+     "fps": 11,
+     "phase": 3.5,
+     "circle": [
+      116,
+      15,
+      13.0
+     ]
+    },
+    {
+     "image": "props/pigeon_grey",
+     "at": [
+      130,
+      -176
+     ],
+     "depth": 0.6,
+     "fps": 9,
+     "phase": 3.7199999999999998,
+     "circle": [
+      93,
+      20,
+      13.0
+     ]
+    },
+    {
+     "image": "props/kite_red",
+     "at": [
+      -196,
+      -186
+     ],
+     "depth": 0.55,
+     "path": [
+      34,
+      14,
+      6.1
+     ],
+     "sway": [
+      18,
+      4.4
+     ],
+     "phase": 1.6,
+     "string": [
+      -120,
+      -60
+     ]
+    },
+    {
+     "image": "props/kite_pink",
+     "at": [
+      44,
+      -226
+     ],
+     "depth": 0.5,
+     "path": [
+      30,
+      10,
+      7.7
+     ],
+     "sway": [
+      15,
+      5.3
+     ],
+     "phase": 5.2,
+     "string": [
+      90,
+      -70
+     ]
+    },
+    {
+     "image": "stages/rooftop_near",
+     "at": [
+      0,
+      0
+     ],
+     "depth": 1.0
+    },
+    {
+     "image": "props/laundry",
+     "at": [
+      -380,
+      -128
+     ],
+     "depth": 1.0,
+     "fps": 7
+    },
+    {
+     "image": "props/bulbs_wide",
+     "at": [
+      -244,
+      -126
+     ],
+     "depth": 1.0,
+     "fps": 1.6
+    },
+    {
+     "image": "people/rooftop_0",
+     "at": [
+      -300,
+      -8
+     ],
+     "depth": 0.97,
+     "crowd": true,
+     "flip": false,
+     "light": "cbaab2",
+     "grow": 0.93,
+     "phase": 0.0
+    },
+    {
+     "image": "people/rooftop_1",
+     "at": [
+      330,
+      -8
+     ],
+     "depth": 0.97,
+     "crowd": true,
+     "flip": true,
+     "light": "cbaab2",
+     "grow": 0.93,
+     "phase": 1.37
+    }
+   ]
+  },
+  "launch": {
+   "name": "BURIGANGA LAUNCH",
+   "about": "MIDNIGHT ON THE RIVER.",
+   "music": "launch",
+   "ground": "steel",
+   "finisher": "splash",
+   "rock": [
+    1.6,
+    6.5
+   ],
+   "items": [
+    {
+     "image": "stages/launch_sky",
+     "at": [
+      0,
+      0
+     ],
+     "depth": 0.0
+    },
+    {
+     "image": "stages/launch_far",
+     "at": [
+      0,
+      0
+     ],
+     "depth": 0.12
+    },
+    {
+     "image": "props/car_light",
+     "depth": 0.12,
+     "phase": 0.0,
+     "go": {
+      "from": [
+       -112,
+       -100
+      ],
+      "to": [
+       380,
+       -114
+      ],
+      "seconds": 21
+     }
+    },
+    {
+     "image": "props/car_light",
+     "depth": 0.12,
+     "phase": 0.143,
+     "go": {
+      "from": [
+       -112,
+       -100
+      ],
+      "to": [
+       380,
+       -114
+      ],
+      "seconds": 21
+     }
+    },
+    {
+     "image": "props/car_light",
+     "depth": 0.12,
+     "phase": 0.286,
+     "go": {
+      "from": [
+       -112,
+       -100
+      ],
+      "to": [
+       380,
+       -114
+      ],
+      "seconds": 21
+     }
+    },
+    {
+     "image": "props/car_light",
+     "depth": 0.12,
+     "phase": 0.42899999999999994,
+     "go": {
+      "from": [
+       -112,
+       -100
+      ],
+      "to": [
+       380,
+       -114
+      ],
+      "seconds": 21
+     }
+    },
+    {
+     "image": "props/car_light",
+     "depth": 0.12,
+     "phase": 0.572,
+     "go": {
+      "from": [
+       -112,
+       -100
+      ],
+      "to": [
+       380,
+       -114
+      ],
+      "seconds": 21
+     }
+    },
+    {
+     "image": "props/car_light",
+     "depth": 0.12,
+     "phase": 0.715,
+     "go": {
+      "from": [
+       -112,
+       -100
+      ],
+      "to": [
+       380,
+       -114
+      ],
+      "seconds": 21
+     }
+    },
+    {
+     "image": "props/car_light",
+     "depth": 0.12,
+     "phase": 0.8579999999999999,
+     "go": {
+      "from": [
+       -112,
+       -100
+      ],
+      "to": [
+       380,
+       -114
+      ],
+      "seconds": 21
+     }
+    },
+    {
+     "image": "props/far_ship",
+     "depth": 0.2,
+     "phase": 0.3,
+     "bob": [
+      1,
+      4.0
+     ],
+     "go": {
+      "from": [
+       -470,
+       -52
+      ],
+      "to": [
+       470,
+       -52
+      ],
+      "seconds": 80
+     }
+    },
+    {
+     "effect": "glitter",
+     "area": [
+      -376,
+      -66,
+      752,
+      40
+     ],
+     "depth": 0.12,
+     "colours": [
+      "9aa4e0",
+      "ffd890",
+      "5a68b0"
+     ],
+     "count": 26
+    },
+    {
+     "effect": "smoke",
+     "at": [
+      -314,
+      -124
+     ],
+     "depth": 0.3,
+     "colour": "4a4a78"
+    },
+    {
+     "effect": "smoke",
+     "at": [
+      309,
+      -126
+     ],
+     "depth": 0.3,
+     "colour": "4a4a78",
+     "phase": 2.5
+    },
+    {
+     "image": "stages/launch_middle",
+     "at": [
+      0,
+      0
+     ],
+     "depth": 0.3
+    },
+    {
+     "image": "props/rowing_boat",
+     "depth": 0.45,
+     "fps": 3,
+     "bob": [
+      1.5,
+      3.1
+     ],
+     "go": {
+      "from": [
+       -540,
+       -24
+      ],
+      "to": [
+       540,
+       -24
+      ],
+      "seconds": 46
+     }
+    },
+    {
+     "image": "props/rowing_boat",
+     "depth": 0.6,
+     "fps": 3,
+     "flip": true,
+     "bob": [
+      1.5,
+      2.7
+     ],
+     "phase": 0.6,
+     "go": {
+      "from": [
+       560,
+       -15
+      ],
+      "to": [
+       -560,
+       -15
+      ],
+      "seconds": 58
+     }
+    },
+    {
+     "effect": "glitter",
+     "area": [
+      -420,
+      -40,
+      840,
+      32
+     ],
+     "depth": 0.5,
+     "colours": [
+      "7a88d0",
+      "ffcf80",
+      "3a4a90"
+     ],
+     "count": 34
+    },
+    {
+     "image": "stages/launch_near",
+     "at": [
+      0,
+      0
+     ],
+     "depth": 1.0
+    },
+    {
+     "image": "props/bulbs_deck",
+     "at": [
+      -382,
+      -168
+     ],
+     "depth": 1.0,
+     "fps": 1.8
+    },
+    {
+     "image": "people/launch_0",
+     "at": [
+      -345,
+      -8
+     ],
+     "depth": 0.97,
+     "crowd": true,
+     "flip": false,
+     "light": "9296c0",
+     "grow": 0.93,
+     "phase": 0.0
+    },
+    {
+     "image": "people/launch_1",
+     "at": [
+      -318,
+      -7
+     ],
+     "depth": 0.97,
+     "crowd": true,
+     "flip": false,
+     "light": "9296c0",
+     "grow": 0.93,
+     "phase": 1.37
+    },
+    {
+     "image": "people/launch_2",
+     "at": [
+      318,
+      -8
+     ],
+     "depth": 0.97,
+     "crowd": true,
+     "flip": true,
+     "light": "9296c0",
+     "grow": 0.93,
+     "phase": 2.74
+    }
+   ]
+  },
+  "street": {
+   "name": "BUSY STREET",
+   "about": "TEA, TRAFFIC AND A CROWD.",
+   "music": "street",
+   "ground": "stone",
+   "finisher": "rickshaw",
+   "items": [
+    {
+     "image": "stages/street_sky",
+     "at": [
+      0,
+      0
+     ],
+     "depth": 0.0
+    },
+    {
+     "image": "stages/street_far",
+     "at": [
+      0,
+      0
+     ],
+     "depth": 0.12
+    },
+    {
+     "image": "props/crow",
+     "at": [
+      -60,
+      -206
+     ],
+     "depth": 0.2,
+     "fps": 9,
+     "phase": 0.0,
+     "circle": [
+      150,
+      18,
+      15.0
+     ]
+    },
+    {
+     "image": "props/crow",
+     "at": [
+      -60,
+      -206
+     ],
+     "depth": 0.2,
+     "fps": 10,
+     "phase": 0.8200000000000001,
+     "circle": [
+      127,
+      11,
+      15.0
+     ]
+    },
+    {
+     "image": "props/crow",
+     "at": [
+      -60,
+      -206
+     ],
+     "depth": 0.2,
+     "fps": 11,
+     "phase": 1.6400000000000001,
+     "circle": [
+      141,
+      16,
+      15.0
+     ]
+    },
+    {
+     "image": "stages/street_metro",
+     "at": [
+      0,
+      0
+     ],
+     "depth": 0.3
+    },
+    {
+     "image": "props/train",
+     "depth": 0.3,
+     "light": "f0f2ea",
+     "go": {
+      "from": [
+       -620,
+       -145
+      ],
+      "to": [
+       620,
+       -145
+      ],
+      "seconds": 7,
+      "wait": 9
+     }
+    },
+    {
+     "image": "props/train",
+     "depth": 0.3,
+     "flip": true,
+     "light": "dfe4dc",
+     "phase": 0.5,
+     "go": {
+      "from": [
+       620,
+       -146
+      ],
+      "to": [
+       -620,
+       -146
+      ],
+      "seconds": 7,
+      "wait": 13
+     }
+    },
+    {
+     "image": "stages/street_shops",
+     "at": [
+      0,
+      0
+     ],
+     "depth": 0.75
+    },
+    {
+     "image": "props/rickshaw",
+     "depth": 0.88,
+     "fps": 7,
+     "light": "a09cae",
+     "quiet": true,
+     "phase": 0.6,
+     "go": {
+      "from": [
+       -560,
+       -12
+      ],
+      "to": [
+       560,
+       -12
+      ],
+      "seconds": 9,
+      "wait": 34
+     }
+    },
+    {
+     "image": "stages/street_near",
+     "at": [
+      0,
+      0
+     ],
+     "depth": 1.0
+    },
+    {
+     "effect": "steam",
+     "at": [
+      -440,
+      -80
+     ],
+     "depth": 1.0,
+     "colour": "ffffff"
+    },
+    {
+     "image": "props/crow_sitting",
+     "at": [
+      -314,
+      -203
+     ],
+     "depth": 1.0,
+     "fps": 1.3
+    },
+    {
+     "image": "props/crow_sitting",
+     "at": [
+      329,
+      -203
+     ],
+     "depth": 1.0,
+     "fps": 0.9,
+     "flip": true,
+     "phase": 0.4
+    },
+    {
+     "image": "people/street_0",
+     "at": [
+      -372,
+      -8
+     ],
+     "depth": 0.97,
+     "crowd": true,
+     "flip": false,
+     "light": "bcb8c6",
+     "grow": 0.93,
+     "phase": 0.0
+    },
+    {
+     "image": "people/street_1",
+     "at": [
+      -344,
+      -6
+     ],
+     "depth": 0.97,
+     "crowd": true,
+     "flip": false,
+     "light": "bcb8c6",
+     "grow": 0.93,
+     "phase": 1.37
+    },
+    {
+     "image": "people/street_2",
+     "at": [
+      -212,
+      -8
+     ],
+     "depth": 0.97,
+     "crowd": true,
+     "flip": false,
+     "light": "bcb8c6",
+     "grow": 0.93,
+     "phase": 2.74
+    },
+    {
+     "image": "people/street_3",
+     "at": [
+      236,
+      -8
+     ],
+     "depth": 0.97,
+     "crowd": true,
+     "flip": true,
+     "light": "bcb8c6",
+     "grow": 0.93,
+     "phase": 4.11
+    },
+    {
+     "image": "people/street_4",
+     "at": [
+      266,
+      -6
+     ],
+     "depth": 0.97,
+     "crowd": true,
+     "flip": true,
+     "light": "bcb8c6",
+     "grow": 0.93,
+     "phase": 5.48
+    },
+    {
+     "image": "people/street_5",
+     "at": [
+      356,
+      -7
+     ],
+     "depth": 0.97,
+     "crowd": true,
+     "flip": true,
+     "light": "bcb8c6",
+     "grow": 0.93,
+     "phase": 6.8500000000000005
+    },
+    {
+     "image": "props/cng",
+     "depth": 1.22,
+     "front": true,
+     "fps": 9,
+     "go": {
+      "from": [
+       -640,
+       112
+      ],
+      "to": [
+       640,
+       112
+      ],
+      "seconds": 6.5,
+      "wait": 9
+     }
+    },
+    {
+     "image": "props/car",
+     "depth": 1.22,
+     "front": true,
+     "fps": 7,
+     "flip": true,
+     "phase": 0.6,
+     "go": {
+      "from": [
+       640,
+       104
+      ],
+      "to": [
+       -640,
+       104
+      ],
+      "seconds": 5.5,
+      "wait": 14
+     }
+    }
+   ]
+  }
+ }
+}

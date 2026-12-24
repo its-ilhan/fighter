@@ -3,6 +3,7 @@ extends Node2D
 
 const Fighter := preload("res://scripts/core/fighter.gd")
 const FighterSkin := preload("res://scripts/view/fighter_skin.gd")
+const Stages := preload("res://scripts/view/stages.gd")
 const S := Fighter.State
 const SUB := 256.0
 
@@ -11,6 +12,11 @@ var skin: FighterSkin
 var tint := Color.RED
 var base_light := Color.WHITE
 var clock := 0
+var before := Vector2.ZERO     # where the fighter was one tick ago
+var now := Vector2.ZERO
+var part := 1.0                # slow motion shows places between two ticks
+var away := false              # a finisher draws this fighter itself
+var pose := ""                 # shown instead of the fighter's own stance
 
 
 func _ready() -> void:
@@ -21,11 +27,23 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 
+## Called once per tick, after the match has moved on.
+func on_tick() -> void:
+	before = now
+	now = Vector2(fighter.x / SUB, -fighter.y / SUB)
+	if before.distance_to(now) > 60:
+		before = now             # a new round
+
+
+func place() -> Vector2:
+	return before.lerp(now, part).round()
+
+
 func _draw() -> void:
-	if fighter == null or skin == null:
+	if fighter == null or skin == null or away:
 		return
 	clock += 1
-	var at := Vector2(roundi(fighter.x / SUB), -roundi(fighter.y / SUB))
+	var at := place()
 	var light := base_light
 	if fighter.hitstop > 0:
 		if fighter.state == S.HITSTUN or fighter.state == S.LAUNCHED:
@@ -34,12 +52,26 @@ func _draw() -> void:
 			light = Color(0.9, 1.2, 1.7)
 	# Whoever is attacking is drawn in front, so the fist or foot stays visible.
 	z_index = 1 if fighter.state == S.ATTACK or fighter.state == S.THROWING else 0
-	draw_rect(Rect2(at.x - 22, -1, 44, 3), Color(0, 0, 0, 0.35))
-	skin.draw(self, fighter.data.frame_names[fighter.frame_id()], at, fighter.facing, tint, light)
+	draw_shadow(self, at.x, 1.0 - clampf(-at.y / 260.0, 0.0, 0.6))
+	skin.draw(self, pose if pose != "" else fighter.data.frame_names[fighter.frame_id()], at, fighter.facing, tint, light)
+	if fighter.state == S.DIZZY:
+		draw_stars(self, at + Vector2(-14 * fighter.facing, -108), clock)
 	if fighter.ball_on == 1:
 		_draw_ball()
 	if fighter.state == S.ATTACK and fighter.data.moves[fighter.move]["id"] == "ground_slam":
 		_draw_shockwave(at)
+
+
+static func draw_shadow(on: CanvasItem, x: float, size := 1.0) -> void:
+	for i in 3:
+		var wide := roundf((26 - i * 5) * size)
+		on.draw_rect(Rect2(x - wide, -2 + i * 0.5, wide * 2, 5 - i), Color(0.05, 0.02, 0.1, 0.17))
+
+
+static func draw_stars(on: CanvasItem, middle: Vector2, time: int) -> void:
+	for i in 3:
+		var angle := time * 0.09 + i * TAU / 3
+		Stages.draw(on, "props/star", (middle + Vector2(cos(angle) * 17, sin(angle) * 5)).round(), 0, Color.WHITE if sin(angle) > -0.3 else Color(0.8, 0.75, 0.8))
 
 
 ## Stones fly up as far as the ground slam reaches, so its range can be seen.

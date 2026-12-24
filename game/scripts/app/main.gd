@@ -9,11 +9,14 @@ const MenuInput := preload("res://scripts/input/menu_input.gd")
 const PlayerInput := preload("res://scripts/input/player_input.gd")
 const Cpu := preload("res://scripts/cpu/cpu_player.gd")
 const AvatarStore := preload("res://scripts/avatars/avatar_store.gd")
+const Stages := preload("res://scripts/view/stages.gd")
 const MATCH := preload("res://scenes/match.tscn")
 const SCREENS := {
 	"title": preload("res://scripts/screens/title_screen.gd"),
 	"select": preload("res://scripts/screens/select_screen.gd"),
+	"stage": preload("res://scripts/screens/stage_screen.gd"),
 	"versus": preload("res://scripts/screens/versus_screen.gd"),
+	"clip": preload("res://scripts/screens/clip_screen.gd"),
 	"results": preload("res://scripts/screens/results_screen.gd"),
 	"settings": preload("res://scripts/screens/settings_screen.gd"),
 	"controls": preload("res://scripts/screens/controls_screen.gd"),
@@ -47,11 +50,23 @@ func _ready() -> void:
 	open("title")
 
 
+## Settings can be opened over a paused match.
+func on_settings_changed() -> void:
+	if not pages.is_empty() and "effects" in pages[0]:
+		pages[0].effects.shaking = Settings.shake
+
+
+## The location behind the menus: the last one that was used.
+func menu_stage() -> String:
+	return Settings.stage if Settings.stage in Stages.ORDER else Stages.ORDER[0]
+
+
 # --- Pages ------------------------------------------------------------------
 
 ## Closes everything and shows one page. "values" are set on it first.
 func open(screen: String, values := {}) -> void:
 	_close_all()
+	Sound.music("menu")
 	push(screen, values)
 
 
@@ -94,6 +109,7 @@ func quit() -> void:
 #   level    0 to 2, against the computer
 #   colours  one colour number for each player
 #   fighters one fighter id for each player, "" is the mannequin
+#   stage    the location, see art/stages/stages.json
 
 func start_select(config: Dictionary) -> void:
 	var again := config.has("fighters")
@@ -125,7 +141,7 @@ func start_match(config: Dictionary, replay: RefCounted = null, results: Diction
 
 
 func watch_replay(config: Dictionary, replay: RefCounted, results: Node) -> void:
-	start_match(config, replay, {"config": config, "winner": results.winner, "stats": results.stats, "replay": replay})
+	start_match(config, replay, {"config": config, "winner": results.winner, "stats": results.stats, "replay": replay, "ko_tick": results.ko_tick})
 
 
 ## Fighters made from photos go by their own names.
@@ -206,7 +222,7 @@ func _physics_process(_delta: float) -> void:
 func _draw_toast() -> void:
 	if toast_time <= 0:
 		return
-	var width := toast_text.length() * 8 + 28
+	var width := Ui.width(toast_text) + 28
 	Ui.panel(toast, Rect2(320 - width / 2, 6, width, 22), Ui.GOLD)
 	Ui.center(toast, toast_text, 21, Ui.GOLD)
 

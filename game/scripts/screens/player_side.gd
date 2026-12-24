@@ -56,8 +56,8 @@ func _start_page() -> void:
 	if before != "" and AvatarStore.exists(before):
 		items.push_front({"label": "KEEP " + AvatarStore.name_of(before), "note": "SAME AS LAST TIME", "icon": before,
 			"go": func() -> void: _take(before, not is_person)})
-	elif not is_person:
-		index = 2
+	elif not is_person or screen.again:
+		index = 2                   # no avatar, like the last time
 	list_top = 64 + (4 - items.size()) * 22
 
 

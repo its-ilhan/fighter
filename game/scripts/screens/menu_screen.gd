@@ -68,7 +68,7 @@ func on_event(event: InputEvent) -> bool:
 func _side_of_value(i: int, x: float) -> int:
 	if not items[i].has("value") or not items[i].has("change"):
 		return 1
-	var width: float = (str(items[i]["value"].call()).length() + 4) * 8.0
+	var width: float = Ui.width("< %s >" % items[i]["value"].call())
 	var from_right := _row(i).end.x - 10 - x
 	return -1 if from_right > width / 2 and from_right < width + 12 else 1
 

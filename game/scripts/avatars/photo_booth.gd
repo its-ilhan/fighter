@@ -12,6 +12,7 @@ const PhotoHelper := preload("res://scripts/avatars/photo_helper.gd")
 const COUNTDOWN := 8
 const MIDDLE := 160.0
 const SHOWS := ["idle", "idle", "win", "block_high"]     # nothing wide: the list is next to it
+const Lang := preload("res://scripts/app/lang.gd")
 const WAYS := {"webcam": "LAPTOP CAMERA", "phone": "PHONE", "file": "PHOTO FROM THIS PC"}
 
 const SEXES := ["male", "female"]
@@ -534,8 +535,8 @@ func _lines(words: Array, y: float, color := Ui.CREAM) -> void:
 
 func _draw_wrapped(words: String, y: float, color := Ui.CREAM) -> void:
 	var lines := [""]
-	for word in words.split(" ", false):
-		if (lines[-1] + word).length() > 34:
+	for word in Lang.t(words).split(" ", false):
+		if lines[-1] != "" and Ui.width(lines[-1] + word) > 280:
 			lines.append("")
 		lines[-1] += word + " "
 	_lines(lines.map(func(line: String) -> String: return line.strip_edges()), y, color)
@@ -547,7 +548,7 @@ func _draw_setup() -> void:
 		return
 	_lines(["THE AVATAR MAKER IS NOT", "INSTALLED YET. OPEN THE PROJECT", "FOLDER AND DOUBLE-CLICK"], 130)
 	Ui.center(self, "setup_avatars.bat", 196, Ui.GOLD, 16, MIDDLE)
-	_lines(["IT DOWNLOADS ABOUT 250 MB, ONCE."], 226)
+	_lines(["IT DOWNLOADS ABOUT 290 MB, ONCE."], 226)
 
 
 func _draw_code() -> void:
@@ -589,7 +590,7 @@ func _draw_camera() -> void:
 		Ui.center(self, "OPENING CAMERA" + _dots(), 180, Ui.GREY, 8, MIDDLE)
 	draw_rect(view.grow(1), Ui.GREEN if good else Ui.GOLD if counting > 0 else Ui.CREAM, false, 2.0)
 	if picture != null and hint != "" and note == "":
-		draw_rect(Rect2(MIDDLE - hint.length() * 4 - 6, view.end.y - 18, hint.length() * 8 + 12, 16), Color(0, 0, 0, 0.8))
+		draw_rect(Rect2(MIDDLE - Ui.width(hint) / 2 - 6, view.end.y - 18, Ui.width(hint) + 12, 16), Color(0, 0, 0, 0.8))
 		Ui.center(self, hint, view.end.y - 6, Ui.GREEN if good else Ui.GOLD, 8, MIDDLE)
 	if counting > 0:
 		Ui.center(self, str(ceili(counting / 60.0)), 200, Ui.GOLD, 48, MIDDLE)

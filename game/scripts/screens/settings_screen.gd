@@ -3,12 +3,15 @@ extends "res://scripts/screens/menu_screen.gd"
 
 
 func _ready() -> void:
-	list_top = 96
+	list_top = 78
 	row_width = 360
-	row_height = 24
+	row_height = 23
 	items = [
 		{"label": "VOLUME", "value": func() -> String: return str(Settings.volume), "change": _volume},
 		{"label": "SOUND EFFECTS", "value": func() -> String: return str(Settings.effects), "change": _effects},
+		{"label": "MUSIC", "value": func() -> String: return str(Settings.music), "change": _music},
+		{"label": "LANGUAGE", "value": func() -> String: return "BANGLA" if Settings.bangla else "ENGLISH", "change": _language},
+		{"label": "SCREEN SHAKE AND FLASHES", "value": func() -> String: return "ON" if Settings.shake else "OFF", "change": _shake},
 		{"label": "FULL SCREEN", "value": func() -> String: return "ON" if Settings.full_screen else "OFF", "change": _full_screen},
 		{"label": "WINDOW SIZE", "value": _size_text, "change": _window_size},
 		{"label": "SMOOTH SCREEN (V-SYNC)", "value": func() -> String: return "ON" if Settings.vsync else "OFF", "change": _vsync},
@@ -25,6 +28,23 @@ func _volume(step: int) -> void:
 func _effects(step: int) -> void:
 	Settings.effects = clampi(Settings.effects + step, 0, 10)
 	_apply_sound()
+
+
+func _music(step: int) -> void:
+	Settings.music = clampi(Settings.music + step, 0, 10)
+	Sound.apply_volume()
+	Settings.save_file()
+
+
+func _language(_step: int) -> void:
+	Settings.bangla = not Settings.bangla
+	Settings.save_file()
+
+
+func _shake(_step: int) -> void:
+	Settings.shake = not Settings.shake
+	Settings.save_file()
+	app.on_settings_changed()
 
 
 func _apply_sound() -> void:
@@ -61,8 +81,8 @@ func _apply_screen() -> void:
 
 func _draw() -> void:
 	Ui.backdrop(self)
-	Ui.center(self, "SETTINGS", 56, Ui.GOLD, 24)
+	Ui.center(self, "SETTINGS", 52, Ui.GOLD, 24)
 	draw_items()
 	if app.is_embedded():
-		Ui.center(self, "SCREEN OPTIONS WORK WHEN THE GAME HAS ITS OWN WINDOW", 316, Ui.GREY)
+		Ui.center(self, "SCREEN OPTIONS WORK WHEN THE GAME HAS ITS OWN WINDOW", 328, Ui.GREY)
 	Ui.center(self, "LEFT / RIGHT: CHANGE    ESC: BACK", 346, Ui.GREY)

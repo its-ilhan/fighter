@@ -7,6 +7,8 @@ const Bits := preload("res://scripts/core/input_bits.gd")
 const Ui := preload("res://scripts/app/ui.gd")
 const Settings := preload("res://scripts/app/settings.gd")
 const AvatarStore := preload("res://scripts/avatars/avatar_store.gd")
+const FinisherView := preload("res://scripts/view/finisher_view.gd")
+const PlayerInput := preload("res://scripts/input/player_input.gd")
 
 const CREAM := Ui.CREAM
 const GOLD := Ui.GOLD
@@ -15,7 +17,7 @@ const RED := Ui.RED
 const BAR := 250.0
 const PAUSE_BUTTON := Rect2(312, 44, 16, 14)     # for the mouse
 const STATE_NAMES := ["IDLE", "WALK FWD", "WALK BACK", "CROUCH", "BLOCK", "RUN", "PREJUMP", "JUMP",
-	"LAND", "ATTACK", "BLOCKSTUN", "HITSTUN", "LAUNCHED", "THROWING", "HELD", "DOWN", "GETUP", "KO", "WIN"]
+	"LAND", "ATTACK", "BLOCKSTUN", "HITSTUN", "LAUNCHED", "THROWING", "HELD", "DOWN", "GETUP", "KO", "WIN", "DIZZY"]
 
 var game: Node:   # match.gd
 	set(value):
@@ -95,11 +97,17 @@ func _draw() -> void:
 		draw_multiline_string(Ui.FONT, Vector2(40, 160), game.load_errors, HORIZONTAL_ALIGNMENT_LEFT, 560, 8)
 		return
 	var sim: MatchSim = game.sim
-	_draw_bars(sim)
+	if game.effects.flash > 0:
+		draw_rect(Rect2(0, 0, 640, 360), Color(game.effects.flash_colour, game.effects.flash))
+	# A finisher gets the whole screen.
+	if sim.phase != MatchSim.Phase.FINISHER:
+		_draw_bars(sim)
 	# The debug text uses the same part of the screen.
-	if Settings.show_moves and not game.debug and game.replay == null:
+	if Settings.show_moves and not game.debug and game.replay == null and sim.phase < MatchSim.Phase.MATCH_END:
 		_draw_controls(284)
 	_draw_messages(sim)
+	if sim.phase == MatchSim.Phase.FINISHER:
+		return
 	draw_rect(PAUSE_BUTTON, Color(0, 0, 0, 0.45))
 	draw_rect(Rect2(PAUSE_BUTTON.position + Vector2(4, 3), Vector2(3, 8)), Color(CREAM, 0.8))
 	draw_rect(Rect2(PAUSE_BUTTON.position + Vector2(9, 3), Vector2(3, 8)), Color(CREAM, 0.8))
@@ -135,8 +143,11 @@ func _draw_bars(sim: MatchSim) -> void:
 		draw_rect(Rect2(corner, Vector2(30, 30)), Color("2b2a40"))
 		AvatarStore.skin(game.config["fighters"][i]).draw_face(self, corner + Vector2(1, 1), color, game.app.light_for(game.config, i))
 		draw_rect(Rect2(corner, Vector2(30, 30)), color, false, 2.0)
-	_text(names[0], Vector2(58, 46), Ui.COLOURS[game.config["colours"][0]])
-	_right(names[1], 582, 46, Ui.COLOURS[game.config["colours"][1]])
+	var wide := [Ui.width(names[0]), Ui.width(names[1])]
+	draw_rect(Rect2(55, 36, wide[0] + 6, 14), Color(0.05, 0.03, 0.1, 0.62))
+	draw_rect(Rect2(579 - wide[1], 36, wide[1] + 6, 14), Color(0.05, 0.03, 0.1, 0.62))
+	_text(names[0], Vector2(58, 47), Ui.COLOURS[game.config["colours"][0]].lightened(0.25))
+	_right(names[1], 582, 47, Ui.COLOURS[game.config["colours"][1]].lightened(0.25))
 	if sim.training:
 		_center("TRAINING", 30, GREY)
 	else:
@@ -163,8 +174,47 @@ func _draw_messages(sim: MatchSim) -> void:
 			if sim.phase_ticks < 110:
 				var line: String = "DRAW" if sim.round_winner == 2 else names[sim.round_winner] + " WINS THE ROUND"
 				_center(line, 146)
+		MatchSim.Phase.FINISH:
+			_draw_finish(sim)
+		MatchSim.Phase.FINISHER:
+			_draw_finisher_title()
 		MatchSim.Phase.MATCH_END:
 			_center(names[sim.match_winner] + " WINS!", 120, GOLD, 24)
+
+
+## The end of the match: the winner may choose a finisher.
+func _draw_finish(sim: MatchSim) -> void:
+	var loser := sim.fighters[1 - sim.match_winner]
+	if loser.state != Fighter.State.DIZZY:
+		if sim.phase_ticks == MatchSim.FINISH_TICKS:
+			_center("K.O.", 120, RED, 32)
+		return
+	if game.clock_blink():
+		_center("FINISH IT!", 122, RED, 32)
+	var left := sim.phase_ticks / float(MatchSim.FINISH_TICKS)
+	draw_rect(Rect2(240, 130, 160, 4), Color(0, 0, 0, 0.6))
+	draw_rect(Rect2(240 + 80 * (1 - left), 130, 160 * left, 4), GOLD)
+	if game.replay != null or (sim.match_winner == 1 and game.cpu != null):
+		return
+	var kinds := FinisherView.kinds(game.stage.id)
+	draw_rect(Rect2(0, 316, 640, 44), Color(0, 0, 0, 0.7))
+	for i in 3:
+		var middle := 110 + i * 210
+		var button := Settings.key_name(Settings.keys[sim.match_winner][4 + i])
+		if PlayerInput.pad_for(sim.match_winner) >= 0:
+			button += " / " + Settings.button_name(Settings.buttons[sim.match_winner][4 + i])
+		_center_at(button, 334, GOLD, middle)
+		_center_at(FinisherView.TITLES[kinds[i]], 349, CREAM, middle)
+
+
+func _draw_finisher_title() -> void:
+	var kind: String = game.finisher.kind
+	if kind != "" and game.finisher.time > 56 and game.finisher.time < 200:
+		_center(FinisherView.TITLES[kind], 338, GOLD, 48 if kind == "bat" else 32)
+
+
+func _center_at(words: String, y: float, color: Color, middle: float) -> void:
+	Ui.center(self, words, y, color, 8, middle)
 
 
 ## The keys, under the fight. Can be turned off in the pause menu.

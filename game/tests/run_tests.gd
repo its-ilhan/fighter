@@ -9,6 +9,13 @@ const Replay := preload("res://scripts/core/replay.gd")
 const Bits := preload("res://scripts/core/input_bits.gd")
 const AvatarStore := preload("res://scripts/avatars/avatar_store.gd")
 const FighterSkin := preload("res://scripts/view/fighter_skin.gd")
+const FighterView := preload("res://scripts/view/fighter_view.gd")
+const FinisherView := preload("res://scripts/view/finisher_view.gd")
+const Stages := preload("res://scripts/view/stages.gd")
+const Sound := preload("res://scripts/app/sound.gd")
+const Settings := preload("res://scripts/app/settings.gd")
+const Lang := preload("res://scripts/app/lang.gd")
+const Ui := preload("res://scripts/app/ui.gd")
 const S := Fighter.State
 const PX := 256
 
@@ -36,6 +43,10 @@ func _initialize() -> void:
 		test_energy_balls()
 		test_training()
 		test_random_matches()
+		test_finishers()
+		test_locations()
+		test_sounds()
+		test_language()
 		test_saved_fighters()
 		await test_mouse()
 	print("\n%d checks passed, %d failed" % [passed, failed])
@@ -417,6 +428,98 @@ func _rewind_matches(sim: MatchSim, bits: Array) -> bool:
 	return first == second and sim.save() == saved
 
 
+## Player 1 needs one more round, and player 2 has almost no health left.
+func _last_hit(x := 0) -> MatchSim:
+	var sim := new_fight(48)
+	sim.wins_1 = 1
+	sim.fighters[1].health = 5
+	sim.fighters[0].x += x * PX
+	sim.fighters[1].x += x * PX
+	play(sim, [[Bits.KICK, 0, 1], [0, 0, 30]])
+	return sim
+
+
+func test_finishers() -> void:
+	var sim := _last_hit()
+	check(sim.phase == MatchSim.Phase.FINISH and sim.match_winner == 0 and sim.wins_1 == 2, "the last knockout gives time for a finisher")
+	var seen := play(sim, [[0, 0, 130]])
+	check(sim.fighters[1].state == S.DIZZY and seen.any(func(e: Dictionary) -> bool: return e["type"] == "finish"), "the loser gets up, dizzy")
+	play(sim, [[0, Bits.LIGHT, 1], [0, 0, 2]])
+	check(sim.phase == MatchSim.Phase.FINISH, "the loser can't press anything")
+	var good := true
+	for x: int in [0, 380, -400]:
+		for button in 3:
+			sim = _last_hit(x)
+			var bits: int = [Bits.LIGHT, Bits.HEAVY, Bits.KICK][button]
+			# Holding the button from before doesn't count, a new press does.
+			play(sim, [[bits, 0, 140]])
+			good = good and sim.phase == MatchSim.Phase.FINISH and sim.fighters[1].state == S.DIZZY
+			play(sim, [[Bits.LEFT, 0, 40], [0, 0, 1], [bits, 0, 1]])
+			good = good and sim.phase == MatchSim.Phase.FINISHER and sim.finisher == button
+			var walk := 0
+			while sim.finisher_ticks == 0 and walk < 200:
+				sim.tick(0, 0)
+				walk += 1
+			good = good and absi(sim.fighters[0].x - sim.fighters[1].x) == MatchSim.FINISHER_GAP and _rewind_matches(sim, [0, 0])
+			good = good and sim.fighters[0].facing == signi(sim.fighters[1].x - sim.fighters[0].x)
+			play(sim, [[0, 0, MatchSim.FINISHER_TICKS[button] + 5]])
+			good = good and sim.phase == MatchSim.Phase.MATCH_END and sim.fighters[0].state == S.WIN
+	check(good, "all three finishers play from any place, also next to a wall")
+	sim = _last_hit()
+	play(sim, [[0, 0, 130 + MatchSim.FINISH_TICKS + 60]])
+	check(sim.phase == MatchSim.Phase.MATCH_END and sim.finisher == -1 and sim.fighters[1].state == S.KO, "without a choice the loser just falls over")
+	sim = new_fight(300)
+	sim.wins_2 = 1
+	sim.fighters[0].health = 500
+	sim.time_left = 3
+	play(sim, [[0, 0, 200]])
+	check(sim.phase == MatchSim.Phase.MATCH_END and sim.match_winner == 1, "winning by time has no finisher")
+	sim = new_fight(48)
+	sim.fighters[1].health = 5
+	play(sim, [[Bits.KICK, 0, 1], [0, 0, 40]])
+	check(sim.phase == MatchSim.Phase.ROUND_END, "the first round has no finisher")
+
+
+func test_locations() -> void:
+	var good := true
+	for id: String in Stages.ORDER:
+		var stage := Stages.stage(id)
+		good = good and stage["items"].size() > 4 and Stages.small(id) != null and stage["music"] in Sound.MUSIC
+		good = good and FinisherView.NOISES.has(stage["finisher"]) and FinisherView.TITLES.has(stage["finisher"])
+	for image: String in Stages.open()["images"]:
+		var info: Dictionary = Stages.open()["images"][image]
+		var texture := Stages.texture(image)
+		good = good and texture != null and texture.get_size() == Vector2(info["size"][0] * info["frames"], info["size"][1]) * 2
+	check(good, "all %d locations have their pictures, music and finisher" % Stages.ORDER.size())
+
+
+func test_sounds() -> void:
+	var good := true
+	for sound_name: String in Sound.NAMES:
+		for i in Sound.NAMES[sound_name]:
+			good = good and ResourceLoader.exists("res://audio/%s%s.wav" % [sound_name, "" if i == 0 else "_%d" % (i + 1)])
+	for piece: String in Sound.MUSIC:
+		good = good and ResourceLoader.exists("res://audio/music/%s.ogg" % piece)
+	for kind: String in FinisherView.NOISES:
+		for sound_name: String in FinisherView.NOISES[kind].values():
+			good = good and Sound.NAMES.has(sound_name)
+	check(good, "every sound and piece of music is there")
+
+
+func test_language() -> void:
+	Settings.bangla = true
+	check(Lang.t("ROUND 2") == "রাউন্ড ২" and Lang.t("< FEMALE >") == "< মেয়ে >" and Lang.t("99") == "৯৯", "names and numbers inside a Bangla text")
+	check(Lang.t("KARIM WINS!") == "KARIM জিতেছে!" and Lang.t("KARIM") == "KARIM", "a player's name stays as it is")
+	var unknown := ""
+	var words := " ".join(Lang.WORDS.values()) + " ".join(Lang.PATTERNS.map(func(p: Array) -> String: return p[1]))
+	for letter in words:
+		if not Ui.BANGLA.has_char(letter.unicode_at(0)) and not Ui.BANGLA_LATIN.has_char(letter.unicode_at(0)) and not letter in unknown:
+			unknown += letter
+	check(unknown == "", "the font has every letter: " + unknown)
+	Settings.bangla = false
+	check(Lang.t("ROUND 2") == "ROUND 2", "English stays English")
+
+
 ## Saves, renames and deletes a fighter, using the mannequin's own pictures.
 func test_saved_fighters() -> void:
 	var before := AvatarStore.ids()
@@ -448,6 +551,7 @@ func test_saved_fighters() -> void:
 
 ## Opens the real menus and uses only the mouse.
 func test_mouse() -> void:
+	var kept := FileAccess.get_file_as_bytes(Settings.PATH)      # the player's own settings
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	await process_frame
@@ -475,7 +579,25 @@ func test_mouse() -> void:
 		var from: Control = shown.booth if page == "maker" else shown
 		_click(app, from.global_position + from.back_rect().get_center())
 		check(app.top() != shown, "BACK works on the page: " + page)
+	# After both players are ready comes the location.
+	Settings.stage = "rooftop"
+	app.open("stage", {"config": {"mode": "training", "fighters": ["", ""], "colours": [0, 1]}})
+	await process_frame
+	var place: Node = app.top()
+	_click(app, place._card(1).get_center())
+	check(place.config["stage"] == "launch" and Settings.stage == "launch" and place.leaving > 0, "a click on a location chooses it")
+	app.open("stage", {"config": {"mode": "training", "fighters": ["", ""], "colours": [0, 1]}})
+	await process_frame
+	_click(app, app.top().back_rect().get_center())
+	check(app.top().get("sides") != null and app.top().again, "BACK goes to the players, who can keep their fighters")
+	app.start_match({"mode": "training", "fighters": ["", ""], "colours": [0, 1], "stage": "street"})
+	await process_frame
+	check(app.top().stage.id == "street", "the match is in the chosen location")
 	app.free()
+	if kept.is_empty():
+		DirAccess.remove_absolute(Settings.PATH)
+	else:
+		FileAccess.open(Settings.PATH, FileAccess.WRITE).store_buffer(kept)
 
 
 func _click(app: Node, place: Vector2) -> void:

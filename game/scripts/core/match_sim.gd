@@ -5,8 +5,11 @@ extends RefCounted
 
 const Fighter := preload("res://scripts/core/fighter.gd")
 const FighterData := preload("res://scripts/core/fighter_data.gd")
+const Bits := preload("res://scripts/core/input_bits.gd")
 
-enum Phase { INTRO, FIGHT, ROUND_END, MATCH_END }
+## FINISH: the loser of the match stands there, dizzy, and the winner may choose a
+## finisher. FINISHER: it is playing.
+enum Phase { INTRO, FIGHT, ROUND_END, MATCH_END, FINISH, FINISHER }
 
 const SUB := FighterData.SUB
 const TICKS_PER_SECOND := 60
@@ -19,6 +22,10 @@ const ROUND_SECONDS := 99
 const INTRO_TICKS := 110
 const ROUND_END_TICKS := 170
 const WINS_NEEDED := 2
+const FINISH_TICKS := 360           # time to choose a finisher
+const FINISHERS := 3                # light: the place itself, heavy: the pot, kick: the bat
+const FINISHER_TICKS := [270, 240, 250]
+const FINISHER_GAP := 74 * SUB      # how far from the loser the winner stands
 
 var data: FighterData
 var fighters: Array[Fighter] = []
@@ -37,6 +44,9 @@ var wins_1 := 0
 var wins_2 := 0
 var round_winner := -1   # 0 = player 1, 1 = player 2, 2 = draw, -1 = not decided
 var match_winner := -1
+var finish_held := 0      # the winner's buttons, to notice a new press
+var finisher := -1        # which one was chosen
+var finisher_ticks := 0   # 0 while the winner walks to the right place
 
 
 func _init(fighter_data: FighterData, is_training := false) -> void:
@@ -84,6 +94,10 @@ func tick(input_1: int, input_2: int) -> void:
 		Phase.MATCH_END:
 			_step(0, 0)
 			_pose_winner()
+		Phase.FINISH:
+			_finish(input_1, input_2)
+		Phase.FINISHER:
+			_play_finisher()
 
 
 func _step(input_1: int, input_2: int) -> void:
@@ -416,6 +430,11 @@ func _check_round_over() -> void:
 	phase = Phase.ROUND_END
 	phase_ticks = ROUND_END_TICKS
 	events.append({"type": "ko" if by_ko else "time"})
+	if by_ko and round_winner != 2 and maxi(wins_1, wins_2) >= WINS_NEEDED:
+		# The match is decided, but not over yet.
+		match_winner = round_winner
+		phase = Phase.FINISH
+		phase_ticks = FINISH_TICKS
 
 
 func _after_round() -> void:
@@ -438,11 +457,91 @@ func _pose_winner() -> void:
 			winner.set_state(Fighter.State.WIN)
 
 
+# --- The end of the match ------------------------------------------------------
+
+## The loser gets up once more, dizzy. The winner can walk about, and the next new
+## press of an attack button starts a finisher.
+func _finish(input_1: int, input_2: int) -> void:
+	var winner := fighters[match_winner]
+	var loser := fighters[1 - match_winner]
+	var bits := input_1 if match_winner == 0 else input_2
+	var pressed := bits & ~finish_held
+	finish_held = bits
+	var walk := bits & (Bits.LEFT | Bits.RIGHT | Bits.UP | Bits.DOWN | Bits.BLOCK)
+	_step(walk if match_winner == 0 else 0, walk if match_winner == 1 else 0)
+	if loser.state == Fighter.State.KO:
+		if loser.state_frame > 40:
+			loser.set_state(Fighter.State.GETUP)
+	elif loser.state == Fighter.State.GETUP:
+		if loser.state_frame >= data.stats["getup_frames"]:
+			loser.set_state(Fighter.State.DIZZY)
+			loser.facing = 1 if winner.x > loser.x else -1
+			events.append({"type": "finish"})
+	elif loser.state == Fighter.State.DIZZY:
+		phase_ticks -= 1
+		if phase_ticks <= 0:
+			_fall_down(loser)
+			phase = Phase.MATCH_END
+		elif winner.is_neutral():
+			for button: int in FINISHERS:
+				if pressed & [Bits.LIGHT, Bits.HEAVY, Bits.KICK][button]:
+					_start_finisher(button)
+					return
+
+
+func _fall_down(loser: Fighter) -> void:
+	loser.set_state(Fighter.State.LAUNCHED)
+	loser.vx = -loser.facing * SUB
+	loser.vy = 3 * SUB
+
+
+func _start_finisher(which: int) -> void:
+	finisher = which
+	finisher_ticks = 0
+	phase = Phase.FINISHER
+	for f in fighters:
+		f.ball_on = 0
+		f.vx = 0
+		f.push_vx = 0
+		f.low = 0
+	fighters[match_winner].set_state(Fighter.State.RUN)
+	events.append({"type": "finisher", "which": which})
+
+
+## Only the time is kept here. What it looks like is up to finisher_view.gd.
+func _play_finisher() -> void:
+	var winner := fighters[match_winner]
+	var loser := fighters[1 - match_winner]
+	winner.state_frame += 1
+	loser.state_frame += 1
+	if finisher_ticks > 0:
+		finisher_ticks += 1
+		if finisher_ticks > FINISHER_TICKS[finisher]:
+			phase = Phase.MATCH_END
+			winner.set_state(Fighter.State.WIN)
+		return
+	# The winner runs to the right place first.
+	var side := 1 if winner.x > loser.x else -1
+	var target := loser.x + side * FINISHER_GAP
+	if absi(target) > WALL:
+		target = loser.x - side * FINISHER_GAP
+	if winner.x != target:
+		var step := clampi(target - winner.x, -7 * SUB, 7 * SUB)
+		winner.x += step
+		winner.facing = signi(step)
+		return
+	winner.facing = 1 if loser.x > winner.x else -1
+	loser.facing = -winner.facing
+	winner.set_state(Fighter.State.IDLE)
+	loser.set_state(Fighter.State.DIZZY)
+	finisher_ticks = 1
+
+
 # --- Saving, loading and comparing ------------------------------------------
 
 func save() -> PackedInt64Array:
 	var out := PackedInt64Array([frame, phase, phase_ticks, time_left, round_number,
-		wins_1, wins_2, round_winner, match_winner])
+		wins_1, wins_2, round_winner, match_winner, finish_held, finisher, finisher_ticks])
 	out.append_array(fighters[0].save())
 	out.append_array(fighters[1].save())
 	return out
@@ -458,9 +557,12 @@ func restore(s: PackedInt64Array) -> void:
 	wins_2 = s[6]
 	round_winner = s[7]
 	match_winner = s[8]
-	var size := (s.size() - 9) / 2
-	fighters[0].restore(s.slice(9, 9 + size))
-	fighters[1].restore(s.slice(9 + size))
+	finish_held = s[9]
+	finisher = s[10]
+	finisher_ticks = s[11]
+	var size := (s.size() - 12) / 2
+	fighters[0].restore(s.slice(12, 12 + size))
+	fighters[1].restore(s.slice(12 + size))
 
 
 ## One number that stands for the whole match state. If two matches ever differ,

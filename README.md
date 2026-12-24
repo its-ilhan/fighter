@@ -3,8 +3,9 @@
 A 1v1 pixel fighting game for Windows where the fighters are the players.
 Built with Godot 4.8 (standard version, GDScript).
 
-**Status:** Step 3 of 5. A complete game, and one photo turns anybody into a
-fighter. Making fighters only works from this project folder for now.
+**Status:** Step 4 of 5. A complete game with three locations in Dhaka, finishers, music,
+English and Bangla. One photo turns anybody into a fighter. Making fighters and videos
+only works from this project folder for now.
 
 ## Run the game
 
@@ -16,7 +17,7 @@ If the game opens small inside the Godot window, turn that off in
 
 ## Make fighters from photos
 
-Once per computer: double-click `setup_avatars.bat`. It downloads about 250 MB into
+Once per computer: double-click `setup_avatars.bat`. It downloads about 290 MB into
 `pipeline/.venv` and `pipeline/models`, and ends with "It works".
 
 Then, in the game, choose **2 Players**, **Vs Computer** or **Training**. The screen
@@ -71,6 +72,35 @@ Good places to change the style: `FACE` in `puppet.py` (size of the head), `vivi
 which move). To try one photo without the game, from the `pipeline` folder:
 
     .venv\Scripts\python.exe -m avatar.make photo.jpg output/me
+
+## Locations and finishers
+
+After both players are ready, choose where to fight: **Old Dhaka rooftop**, **Buriganga
+launch**, **Busy street**, or **Random**. **Change location** after a match goes there again.
+
+When the last round ends with a knockout, the loser stands there, dizzy, for six seconds.
+A new press of an attack button picks the ending:
+
+| Button | Ending |
+| --- | --- |
+| Light punch | Depends on the location: a giant kite, into the river, or a rickshaw |
+| Heavy punch | A pot of biryani |
+| Kick | A cricket shot for six |
+
+## Save the knockout as a video
+
+**Save KO video** after a match makes an upright video (720 x 1280, about 12 seconds, with
+sound) for a phone, and puts it in **Videos > Fighter**. It needs the package that
+`setup_avatars.bat` installs: if the game asks for it, run that file once more.
+
+## Language, sound and flashes
+
+In **Settings**: English or Bangla, separate volumes for effects and music, and **Screen
+shake and flashes** for people who don't like those. The page on the phone is only in English.
+
+- Every Bangla text is in `game/scripts/app/lang.gd`: change the words on the right side.
+- To use your own sound or music, put a file with the same name in `game/audio` (`.wav`) or
+  `game/audio/music` (`.ogg`), and open the project once.
 
 ## Controls
 
@@ -132,6 +162,28 @@ Save the file and start a new match to feel the change. 60 ticks = 1 second.
 This redraws `game/art/mannequin`. Hitboxes you edited are kept. Fighters made from
 photos use the same poses, but old ones have to be made again to change.
 
+## Change the locations, sounds and music
+
+Everything is made by scripts, so it can be made again after a change:
+
+    pip install cairocffi opencv-python numpy pillow scipy
+    pipeline\.venv\Scripts\python.exe tools/stages/people.py %TEMP%\people
+    python tools/stages/build.py %TEMP%\people
+    python tools/make_sounds.py
+    python tools/make_music.py
+
+| File in `tools` | What it does |
+| --- | --- |
+| `stages/build.py` | What is in each location, where it moves, its name and music |
+| `stages/rooftop.py`, `launch.py`, `street.py` | The painted layers |
+| `stages/props.py` | Everything that moves: kites, boats, rickshaws, sparks, the pot |
+| `stages/people.py` | The onlookers. They are invented, no photo is used |
+| `make_sounds.py`, `make_music.py` | Effects and four original loops. The music needs ffmpeg |
+
+`python tools/stages/look.py rooftop 0 look.png`, run from `tools/stages`, shows one
+location without the game. The timing of the finishers is in
+`game/scripts/view/finisher_view.gd`, and their length in `match_sim.gd`.
+
 ## Run the automatic checks
 
 From the `game` folder, with the path to your own Godot file:
@@ -159,11 +211,15 @@ It should end with `OK`.
 | `game/scripts/input` | Keyboard and gamepad |
 | `game/scripts/cpu` | The computer opponent |
 | `game/tests` | Automatic checks, including the replay test |
+| `game/art/stages`, `props`, `people` | The locations |
 | `pipeline/avatar` | Photo to fighter, see above |
+| `pipeline/make_clip.py` | Turns the pictures of a knockout into a video |
 | `backend/server.py` | The photo helper: runs only while somebody can take a photo |
 | `backend/allow_phones.py` | What `allow_phones.bat` changes in the Windows firewall |
 | `capture-web` | The page the phone opens |
-| `tools` | Makes the mannequin and the placeholder sounds |
+| `tools` | Makes the mannequin, the locations, the sounds and the music |
 | `docs` | Notes |
 
-The font is Press Start 2P, under the SIL Open Font License (`game/fonts`).
+The fonts are Press Start 2P and Baloo Da 2, and Atma on the shop signs, all under the SIL
+Open Font License (`game/fonts`, `tools/stages/fonts`). Videos are made by ffmpeg, a separate
+program under the GPL that the package `imageio-ffmpeg` downloads.

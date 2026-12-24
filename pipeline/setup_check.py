@@ -44,6 +44,8 @@ def try_it():
         import numpy as np
         from avatar import body, make, photo
         from drawn_person import person
+        import imageio_ffmpeg
+        imageio_ffmpeg.get_ffmpeg_exe()     # makes the knockout videos
         blank = np.full((400, 300, 3), 200, np.uint8)
         photo.cut_out(blank)
         photo.find_joints(blank)       # finds nobody, but shows that the model runs

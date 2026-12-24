@@ -62,7 +62,7 @@ func mouse_leave() -> void:
 
 
 func back_rect() -> Rect2:
-	return Rect2(back_place.position, Vector2(back_label.length() * 8 + 28, back_place.size.y))
+	return Rect2(back_place.position, Vector2(Ui.width("< " + back_label) + 12, back_place.size.y))
 
 
 func _draw_back() -> void:

@@ -23,10 +23,14 @@ static var keys: Array[Array] = [DEFAULT_KEYS[0].duplicate(), DEFAULT_KEYS[1].du
 static var buttons: Array[Array] = [DEFAULT_BUTTONS.duplicate(), DEFAULT_BUTTONS.duplicate()]
 static var volume := 8        # 0 to 10
 static var effects := 8       # 0 to 10
+static var music := 6         # 0 to 10
 static var full_screen := false
 static var window_scale := 0  # 0 = as big as fits
 static var vsync := true
 static var show_moves := true  # the list of keys under the fight
+static var shake := true       # screen shake and flashes
+static var bangla := false     # the language
+static var stage := "rooftop"  # the last location, or "random"
 static var fighters: Array = ["", ""]  # who each player used last, "" is the mannequin
 
 
@@ -36,6 +40,10 @@ static func load_file() -> void:
 		return
 	volume = clampi(int(file.get_value("sound", "volume", volume)), 0, 10)
 	effects = clampi(int(file.get_value("sound", "effects", effects)), 0, 10)
+	music = clampi(int(file.get_value("sound", "music", music)), 0, 10)
+	shake = bool(file.get_value("screen", "shake", shake))
+	bangla = bool(file.get_value("screen", "bangla", bangla))
+	stage = str(file.get_value("fighters", "stage", stage))
 	full_screen = bool(file.get_value("screen", "full_screen", full_screen))
 	window_scale = clampi(int(file.get_value("screen", "window_scale", window_scale)), 0, 6)
 	vsync = bool(file.get_value("screen", "vsync", vsync))
@@ -57,6 +65,10 @@ static func save_file() -> void:
 	var file := ConfigFile.new()
 	file.set_value("sound", "volume", volume)
 	file.set_value("sound", "effects", effects)
+	file.set_value("sound", "music", music)
+	file.set_value("screen", "shake", shake)
+	file.set_value("screen", "bangla", bangla)
+	file.set_value("fighters", "stage", stage)
 	file.set_value("screen", "full_screen", full_screen)
 	file.set_value("screen", "window_scale", window_scale)
 	file.set_value("screen", "vsync", vsync)

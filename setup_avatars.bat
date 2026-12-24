@@ -5,7 +5,7 @@ title Avatar maker setup
 set "PYTHONPATH="
 set "PYTHONHOME="
 echo.
-echo   Installing the avatar maker. This downloads about 250 MB, once.
+echo   Installing the avatar maker. This downloads about 290 MB, once.
 echo.
 
 rem uv is a small tool that installs Python and packages in one folder.

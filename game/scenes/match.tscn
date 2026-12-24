@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/match.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/view/stage_view.gd" id="2"]
@@ -6,6 +6,8 @@
 [ext_resource type="Script" path="res://scripts/view/box_view.gd" id="4"]
 [ext_resource type="Script" path="res://scripts/view/hud.gd" id="5"]
 [ext_resource type="Script" path="res://scripts/screens/pause_menu.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/view/finisher_view.gd" id="7"]
+[ext_resource type="Script" path="res://scripts/view/effects.gd" id="8"]
 
 [node name="Match" type="Node2D"]
 script = ExtResource("1")
@@ -20,6 +22,12 @@ script = ExtResource("3")
 
 [node name="Fighter2" type="Node2D" parent="World"]
 script = ExtResource("3")
+
+[node name="Finisher" type="Node2D" parent="World"]
+script = ExtResource("7")
+
+[node name="Effects" type="Node2D" parent="World"]
+script = ExtResource("8")
 
 [node name="Boxes" type="Node2D" parent="World"]
 script = ExtResource("4")

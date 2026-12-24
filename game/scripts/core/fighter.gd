@@ -6,7 +6,7 @@ const Bits := preload("res://scripts/core/input_bits.gd")
 const FighterData := preload("res://scripts/core/fighter_data.gd")
 
 enum State { IDLE, WALK_F, WALK_B, CROUCH, BLOCK, RUN, PREJUMP, JUMP, LAND, ATTACK,
-	BLOCKSTUN, HITSTUN, LAUNCHED, THROWING, HELD, DOWN, GETUP, KO, WIN }
+	BLOCKSTUN, HITSTUN, LAUNCHED, THROWING, HELD, DOWN, GETUP, KO, WIN, DIZZY }
 
 const HISTORY := 24
 const NOT_PRESSED := 99
@@ -389,6 +389,8 @@ func _frame_name() -> String:
 			return "get_up_0" if t < 11 else "get_up_1"
 		State.WIN:
 			return "win_2" if t < 40 else "win_%d" % (t / 14 % 2)
+		State.DIZZY:
+			return "hurt_%d" % (t / 26 % 2)
 	return "idle_%d" % (t / 9 % 4)
 
 

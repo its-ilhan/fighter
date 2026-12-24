@@ -2,6 +2,7 @@ extends "res://scripts/screens/screen.gd"
 ## The short "versus" page before a match.
 
 const AvatarStore := preload("res://scripts/avatars/avatar_store.gd")
+const Stages := preload("res://scripts/view/stages.gd")
 const LENGTH := 110
 
 var config := {}
@@ -30,7 +31,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, 640, 360), Ui.NIGHT)
+	draw_texture_rect(Stages.small(config.get("stage", "")), Rect2(0, 0, 640, 360), false, Color(0.42, 0.38, 0.5))
 	var slide := clampf(clock / 16.0, 0, 1)
 	slide = 1.0 - (1.0 - slide) * (1.0 - slide)
 	var names: Array = app.names_for(config)
@@ -43,7 +44,7 @@ func _draw() -> void:
 			points = PackedVector2Array([Vector2(354, 50), Vector2(640, 50), Vector2(640, 310), Vector2(294, 310)])
 		for i in points.size():
 			points[i].x += shift
-		draw_colored_polygon(points, color.darkened(0.62))
+		draw_colored_polygon(points, Color(color.darkened(0.62), 0.9))
 		var middle := (150.0 if player == 0 else 490.0) + shift
 		var skin := AvatarStore.skin(config["fighters"][player])
 		var light: Color = app.light_for(config, player)
@@ -54,3 +55,4 @@ func _draw() -> void:
 		Ui.center(self, names[player], 336 if player == 0 else 34, color, 16, middle)
 	if slide >= 1.0:
 		Ui.center(self, "VS", 200, Ui.GOLD, 48)
+		Ui.right(self, Stages.title(config.get("stage", "")), 632, 352, Ui.CREAM)
