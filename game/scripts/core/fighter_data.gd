@@ -56,6 +56,12 @@ func load_fighter(path: String = "res://data/template_fighter.json") -> bool:
 	return errors.is_empty()
 
 
+## A short text that is different when any move, number or box is different. Two players
+## online need the same one.
+func fingerprint() -> String:
+	return var_to_str([stats, moves, frame_names, frame_hurt, frame_hit]).md5_text()
+
+
 func _load_frames() -> void:
 	var raw := _read(BOXES_PATH)
 	for frame: String in raw:

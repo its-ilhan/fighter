@@ -3,9 +3,9 @@
 A 1v1 pixel fighting game for Windows where the fighters are the players.
 Built with Godot 4.8 (standard version, GDScript).
 
-**Status:** Step 4 of 5. A complete game with three locations in Dhaka, finishers, music,
-English and Bangla. One photo turns anybody into a fighter. Making fighters and videos
-only works from this project folder for now.
+**Status:** Step 5 of 5. A complete game with three locations in Dhaka, finishers, music,
+English and Bangla. One photo turns anybody into a fighter. Two people can play on one
+computer or online, and `make_game.bat` makes a Windows game that you can share.
 
 ## Run the game
 
@@ -72,6 +72,56 @@ Good places to change the style: `FACE` in `puppet.py` (size of the head), `vivi
 which move). To try one photo without the game, from the `pipeline` folder:
 
     .venv\Scripts\python.exe -m avatar.make photo.jpg output/me
+
+## Play online
+
+**Online** in the main menu: choose your fighter, then
+
+- **Play a friend** shows a code of four letters. Your friend chooses **Type a code**.
+- **Quick match** finds anybody who is online. It needs Epic, see below.
+
+Both of you choose a location, and one of the two is picked. The game sends your drawn
+fighter, its name and the keys you press. Never the photo.
+
+**On the same Wi-Fi** this works without any account. If your friend's game doesn't find
+yours, choose **Same Wi-Fi but nothing happens?** under the code, then **Yes**. It lets
+devices on your own network reach UDP ports 8750 to 8759. To try it alone, start the
+finished game twice on one computer.
+
+**Over the internet** it uses Epic Online Services, which is free. Do this once:
+
+1. Make a free account at https://dev.epicgames.com/portal, and create a product.
+2. In its **Product Settings**, make a client with the policy **Peer2Peer** (or a custom one
+   that allows lobbies and peer-to-peer).
+3. Copy the five values into `game/epic.cfg`. Git doesn't upload that file. Your friend
+   needs the same file, but players don't: `make_game.bat` puts it inside the game.
+
+Both players need the same version. After changing the fighting rules, give `VERSION` in
+`game/scripts/online/line.gd` a new number.
+
+**How it works.** Both computers play the same match and only send each other the keys.
+Until the other player's keys arrive, the game guesses that nothing changed. When it was
+wrong, it goes back a few ticks and plays them again before you see it (`rollback.gd`). The
+number under the clock is the delay in milliseconds: under 100 feels like one computer.
+
+| File in `game/scripts/online` | What it does |
+| --- | --- |
+| `online.gd` | Finds the other player, swaps the fighters, the votes, and who left |
+| `rollback.gd` | Keeps both matches the same |
+| `wifi_line.gd`, `epic_line.gd` | The two ways to connect |
+
+## Make the game to share
+
+Double-click `make_game.bat`. The first time it downloads about 250 MB. After a few minutes
+the game is in `builds/Fighter-1.0-windows.zip`: unzip it anywhere and open `Fighter.exe`.
+Godot, Python and this project are not needed there. If it can't find Godot, drag the Godot
+program onto `make_game.bat`.
+
+`docs/release` has the text and pictures for the itch.io page, the privacy page, and a list
+for playtests. Fill in the parts in `[ ]`.
+
+**Slow laptop?** In **Settings**, set **Picture** to **For slow laptops**. **F3** shows the
+speed: 60 is perfect.
 
 ## Locations and finishers
 
@@ -146,6 +196,7 @@ kicks and throws, but you stay put.
 | Esc | Pause menu (restart the match, hide the key list and more), and back in menus |
 | Tab | Shows hitboxes, move timing and the controls pressed |
 | Space (paused) | Move one frame at a time |
+| F3 | Shows the speed (FPS) |
 | F11 | Full screen |
 
 ## Change how the fighting feels
@@ -196,7 +247,8 @@ From the `game` folder, with the path to your own Godot file:
 
     & "C:\Tools\Godot\Godot_v4.8-stable_win64_console.exe" --headless --path . --script res://tests/run_tests.gd
 
-It should end with `0 failed`. To play the computer levels against each other,
+It should end with `0 failed`. `res://tests/online_tests.gd` plays online fights over bad
+connections, and takes a minute. To play the computer levels against each other,
 use `res://tests/cpu_matches.gd` instead.
 
 For the avatar maker and the photo server, from the main folder (about a minute):
@@ -214,6 +266,8 @@ It should end with `OK`.
 | `game/scripts/avatars` | Saved avatars, the photo booth, and starting the photo helper |
 | `game/scripts/screens` | Every menu page |
 | `game/scripts/app` | Starts the game, settings and sound |
+| `game/scripts/online` | Playing with somebody on another computer |
+| `game/addons` | The plugin for Epic Online Services, made by 3ddelano (MIT licence) |
 | `game/scripts/input` | Keyboard and gamepad |
 | `game/scripts/cpu` | The computer opponent |
 | `game/tests` | Automatic checks, including the replay test |
@@ -224,7 +278,8 @@ It should end with `OK`.
 | `backend/allow_phones.py` | What `allow_phones.bat` changes in the Windows firewall |
 | `capture-web` | The page the phone opens |
 | `tools` | Makes the mannequin, the locations, the sounds and the music |
-| `docs` | Notes |
+| `tools/release` | Makes the finished Windows game |
+| `docs` | Notes, and `docs/release` for the store page |
 
 The fonts are Press Start 2P and Baloo Da 2, and Atma on the shop signs, all under the SIL
 Open Font License (`game/fonts`, `tools/stages/fonts`). Videos are made by ffmpeg, a separate

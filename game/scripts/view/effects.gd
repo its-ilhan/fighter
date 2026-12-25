@@ -18,6 +18,9 @@ var ground := "stone"
 var pictures: Array[Dictionary] = []     # one strip of frames, played once
 var pieces: Array[Dictionary] = []       # small things that fly and fall
 var rng := RandomNumberGenerator.new()
+var online := false
+var _seen := [[-1, -1, 0], [-1, -1, 0]]  # each fighter's state, move and frame at the last tick
+var _from := [0, 0]
 
 
 func _ready() -> void:
@@ -67,6 +70,7 @@ func shake_offset() -> Vector2:
 
 func on_tick(sim: MatchSim) -> void:
 	_grow_older()
+	_follow(sim)
 	for event in sim.events:
 		var at := Vector2(event.get("x", 0) / SUB, -event.get("y", 0) / SUB)
 		match event["type"]:
@@ -84,8 +88,26 @@ func on_tick(sim: MatchSim) -> void:
 				add_shake(4)
 			"ko":
 				_knock_out(sim)
-	for fighter in sim.fighters:
-		_dust_of(fighter)
+	for i in 2:
+		_dust_of(sim.fighters[i], i)
+
+
+## Online, the other fighter can jump a few frames ahead or back when their keys arrive.
+## This finds out which frames are new, so nothing is missed or happens twice.
+func _follow(sim: MatchSim) -> void:
+	for i in 2:
+		var f := sim.fighters[i]
+		var was: Array = _seen[i]
+		var same: bool = was[0] == f.state and was[1] == f.move
+		_from[i] = 0
+		if same and (f.state_frame >= was[2] or (online and f.state_frame > was[2] - 5)):
+			_from[i] = was[2]
+		_seen[i] = [f.state, f.move, f.state_frame]
+
+
+## True in the tick in which this fighter gets to that frame of its state or move.
+func reached(who: int, frame: int) -> bool:
+	return frame > _from[who] and frame <= _seen[who][2]
 
 
 func _hit(sim: MatchSim, event: Dictionary, at: Vector2) -> void:
@@ -116,19 +138,19 @@ func _knock_out(sim: MatchSim) -> void:
 	add_flash(0.75)
 
 
-func _dust_of(f: Fighter) -> void:
+func _dust_of(f: Fighter, who: int) -> void:
 	var x := f.x / SUB
 	if f.hitstop > 0:
 		return
 	match f.state:
 		S.LAND:
-			if f.state_frame == 1:
+			if reached(who, 1):
 				dust(x, 0.9)
 		S.JUMP:
-			if f.state_frame == 1:
+			if reached(who, 1):
 				dust(x, 0.8)
 		S.DOWN, S.KO:
-			if f.state_frame == 1:
+			if reached(who, 1):
 				dust(x, 1.6)
 				add_shake(3.5)
 		S.RUN:
@@ -136,7 +158,7 @@ func _dust_of(f: Fighter) -> void:
 				dust(x - f.facing * 12, 0.6)
 		S.ATTACK:
 			var info: Dictionary = f.data.moves[f.move]
-			if info["id"] == "ground_slam" and f.state_frame == info["startup"] + 1:
+			if info["id"] == "ground_slam" and reached(who, info["startup"] + 1):
 				var box: Array = f.data.frame_hit[info["timeline"][info["startup"]]][0]
 				for i in 4:
 					dust(x + (box[0] + box[2] * i / 3.0) / SUB * f.facing, 1.2)

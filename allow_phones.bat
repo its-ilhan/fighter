@@ -1,6 +1,6 @@
 @echo off
-rem Lets phones on your own Wi-Fi send a photo to the game. Run it once, or let the
-rem game start it. Windows asks for permission first. backend\allow_phones.py says
+rem Lets phones on your own Wi-Fi send a photo to the game, and lets a friend on the same
+rem Wi-Fi play against you. Run it once, or let the game start it. Windows asks for permission first. backend\allow_phones.py says
 rem exactly what it changes. To undo it, run:  allow_phones.bat undo
 setlocal
 cd /d "%~dp0"
@@ -15,12 +15,14 @@ exit /b
 set "WHAT="
 if /i "%~1"=="undo" set "WHAT=undo"
 if /i "%~1"=="undo." set "WHAT=undo"
-if not exist pipeline\.venv\Scripts\python.exe (
+set "PY=pipeline\.venv\Scripts\python.exe"
+if exist python\python.exe set "PY=python\python.exe"
+if not exist "%PY%" (
   echo   Double-click setup_avatars.bat first.
   pause
   exit /b 1
 )
-pipeline\.venv\Scripts\python.exe -I backend\allow_phones.py %WHAT%
+"%PY%" -I backend\allow_phones.py %WHAT%
 if errorlevel 1 (
   pause
   exit /b 1

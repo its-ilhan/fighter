@@ -41,6 +41,8 @@ var stopped := false
 
 
 static func python_ready() -> bool:
+	if OS.has_feature("template"):
+		return PhotoHelper.check() == PhotoHelper.Setup.READY
 	var package := "Lib/site-packages" if OS.get_name() == "Windows" else "lib/python3.12/site-packages"
 	return PhotoHelper.check() == PhotoHelper.Setup.READY and \
 		DirAccess.dir_exists_absolute(PhotoHelper.root().path_join("pipeline/.venv").path_join(package).path_join("imageio_ffmpeg"))
@@ -105,6 +107,8 @@ func _exit_tree() -> void:
 
 
 func _clean() -> void:
+	if not DirAccess.dir_exists_absolute(FOLDER):
+		return
 	for file in DirAccess.get_files_at(FOLDER):
 		DirAccess.remove_absolute(FOLDER.path_join(file))
 
@@ -189,7 +193,7 @@ func _pack() -> void:
 	if place == "":
 		place = OS.get_user_data_dir()
 	video = place.path_join("Fighter").path_join("KO %s.mp4" % time)
-	pid = OS.create_process(PhotoHelper.python(), [PhotoHelper.root().path_join("pipeline/make_clip.py"), folder, video])
+	pid = OS.create_process(PhotoHelper.python(), ["-E", "-s", PhotoHelper.root().path_join("pipeline/make_clip.py"), folder, video])
 	var note := FOLDER.path_join("result.txt")
 	var give_up := Time.get_ticks_msec() + 180000
 	while pid > 0 and Time.get_ticks_msec() < give_up and not FileAccess.file_exists(note) and OS.is_process_running(pid):
@@ -267,8 +271,8 @@ func _draw() -> void:
 	if page == Page.SETUP:
 		list_middle = 320
 		if PhotoHelper.check() == PhotoHelper.Setup.NO_PROJECT:
-			Ui.center(self, "VIDEOS ONLY WORK", 130)
-			Ui.center(self, "FROM THE PROJECT FOLDER FOR NOW.", 144)
+			Ui.center(self, "THE FOLDER avatar_maker IS MISSING.", 130)
+			Ui.center(self, "UNZIP THE WHOLE GAME AGAIN.", 144)
 		else:
 			Ui.center(self, "THIS NEEDS ONE MORE DOWNLOAD.", 116)
 			Ui.center(self, "OPEN THE PROJECT FOLDER", 134)

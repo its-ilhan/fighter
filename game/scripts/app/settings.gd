@@ -27,6 +27,7 @@ static var music := 6         # 0 to 10
 static var full_screen := false
 static var window_scale := 0  # 0 = as big as fits
 static var vsync := true
+static var fast := false       # draws the picture small and makes it bigger, for slow laptops
 static var show_moves := true  # the list of keys under the fight
 static var shake := true       # screen shake and flashes
 static var bangla := false     # the language
@@ -47,6 +48,7 @@ static func load_file() -> void:
 	full_screen = bool(file.get_value("screen", "full_screen", full_screen))
 	window_scale = clampi(int(file.get_value("screen", "window_scale", window_scale)), 0, 6)
 	vsync = bool(file.get_value("screen", "vsync", vsync))
+	fast = bool(file.get_value("screen", "fast", fast))
 	show_moves = bool(file.get_value("screen", "show_moves", show_moves))
 	for player in 2:
 		fighters[player] = str(file.get_value("fighters", "player_%d" % (player + 1), ""))
@@ -72,6 +74,7 @@ static func save_file() -> void:
 	file.set_value("screen", "full_screen", full_screen)
 	file.set_value("screen", "window_scale", window_scale)
 	file.set_value("screen", "vsync", vsync)
+	file.set_value("screen", "fast", fast)
 	file.set_value("screen", "show_moves", show_moves)
 	for player in 2:
 		file.set_value("fighters", "player_%d" % (player + 1), fighters[player])

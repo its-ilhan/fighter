@@ -16,11 +16,17 @@ var starting := false
 var quiet := 0.0
 
 
+## The finished game has its helper programs in a folder next to it. While working on the
+## game they are in the project.
 static func root() -> String:
+	if OS.has_feature("template"):
+		return OS.get_executable_path().get_base_dir().path_join("avatar_maker")
 	return ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
 
 
 static func python() -> String:
+	if OS.has_feature("template"):
+		return root().path_join("python/pythonw.exe" if OS.get_name() == "Windows" else "python/bin/python3")
 	if OS.get_name() == "Windows":
 		return root().path_join("pipeline/.venv/Scripts/pythonw.exe")   # pythonw opens no black window
 	return root().path_join("pipeline/.venv/bin/python")
@@ -29,6 +35,8 @@ static func python() -> String:
 static func check() -> Setup:
 	if not FileAccess.file_exists(root().path_join("backend/server.py")):
 		return Setup.NO_PROJECT
+	if OS.has_feature("template"):
+		return Setup.READY if FileAccess.file_exists(python()) else Setup.NO_PROJECT
 	if not FileAccess.file_exists(python()) or not FileAccess.file_exists(root().path_join("pipeline/models/silueta.onnx")):
 		return Setup.NOT_INSTALLED
 	return Setup.READY
@@ -63,7 +71,8 @@ func _start() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	for folder in DirAccess.get_directories_at(NEW_FOLDER):
 		AvatarStore.remove_folder(NEW_FOLDER.path_join(folder))
-	var words := [root().path_join("backend/server.py"), "--out", out, "--key", key]
+	# -E and -s: settings of other Python programs on this computer don't matter.
+	var words := ["-E", "-s", root().path_join("backend/server.py"), "--out", out, "--key", key]
 	pid = OS.create_process(python(), words)
 	if pid < 0:
 		return

@@ -1,0 +1,24 @@
+FIGHTER
+
+1. Unzip the whole folder first. The game doesn't work from inside the zip.
+2. Double-click Fighter.exe.
+3. Windows may say "Windows protected your PC", because the game is new and not
+   signed. Click "More info", then "Run anyway".
+
+Keep Fighter.exe together with the other files in this folder.
+
+PLAY
+  Player 1: W A S D, F light, G heavy, V kick, B block, T taunt
+  Player 2: arrow keys, K light, L heavy, comma kick, full stop block, O taunt
+  Controllers work too. Every key can be changed in Settings.
+
+TAKE YOUR PHOTO
+  The photo never leaves your computer and is not saved. Only the drawn fighter is kept.
+  With a phone: the phone and this computer must be on the same Wi-Fi.
+
+PLAY ONLINE
+  Both players need the same version of the game.
+
+REMOVE THE GAME
+  Delete this folder. Saved fighters and settings are in
+  %APPDATA%\Godot\app_userdata\Fighter

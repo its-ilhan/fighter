@@ -539,6 +539,9 @@ func _play_finisher() -> void:
 
 # --- Saving, loading and comparing ------------------------------------------
 
+const SAVED_PHASE := 1     # where the phase is in the list below
+
+
 func save() -> PackedInt64Array:
 	var out := PackedInt64Array([frame, phase, phase_ticks, time_left, round_number,
 		wins_1, wins_2, round_winner, match_winner, finish_held, finisher, finisher_ticks])
@@ -568,7 +571,11 @@ func restore(s: PackedInt64Array) -> void:
 ## One number that stands for the whole match state. If two matches ever differ,
 ## even by one unit of position, this number differs too.
 func checksum() -> int:
+	return sum_of(save())
+
+
+static func sum_of(state: PackedInt64Array) -> int:
 	var sum := 2166136261
-	for value in save():
+	for value in state:
 		sum = ((sum ^ (value & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
 	return sum

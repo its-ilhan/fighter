@@ -41,7 +41,7 @@ func _two_players() -> bool:
 func _role(player: int) -> String:
 	if player == 0:
 		return "PLAYER 1" if _two_players() else "YOU"
-	return {"versus": "PLAYER 2", "cpu": "COMPUTER", "training": "PARTNER"}[config["mode"]]
+	return {"versus": "PLAYER 2", "cpu": "COMPUTER", "training": "PARTNER", "online": "OPPONENT"}[config["mode"]]
 
 
 func change_colour(step: int, player: int) -> void:
@@ -51,6 +51,10 @@ func change_colour(step: int, player: int) -> void:
 
 
 func _on_changed() -> void:
+	if config["mode"] == "online":
+		sides[1].waiting_for = "COMES OVER THE INTERNET"
+		leaving = 24 if sides[0].is_ready else 0
+		return
 	if not _two_players():
 		sides[1].waiting_for = "" if sides[0].is_ready else "CHOOSE YOUR OWN FIGHTER FIRST"
 	leaving = 24 if sides[0].is_ready and sides[1].is_ready else 0
@@ -68,7 +72,7 @@ func _on_left(player: int) -> void:
 func _who(player: int) -> int:
 	if _two_players():
 		return player
-	return 1 if sides[0].is_ready else 0
+	return 1 if sides[0].is_ready and config["mode"] != "online" else 0
 
 
 # --- Controls -----------------------------------------------------------------
@@ -118,6 +122,9 @@ func _physics_process(delta: float) -> void:
 		if leaving == 0:
 			config["colours"] = picks
 			config["fighters"] = [sides[0].fighter, sides[1].fighter]
+			if config["mode"] == "online":
+				app.start_online(sides[0].fighter, picks[0])
+				return
 			app.open("stage", {"config": config})
 
 

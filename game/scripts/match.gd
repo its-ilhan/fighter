@@ -19,6 +19,7 @@ const StageView := preload("res://scripts/view/stage_view.gd")
 const FighterView := preload("res://scripts/view/fighter_view.gd")
 const Effects := preload("res://scripts/view/effects.gd")
 const FinisherView := preload("res://scripts/view/finisher_view.gd")
+const Rollback := preload("res://scripts/online/rollback.gd")
 
 ## What player 2 does in training.
 const PARTNERS := ["STANDS", "CROUCHES", "BLOCKS STANDING", "BLOCKS CROUCHING", "JUMPS",
@@ -57,6 +58,12 @@ var ko_tick := -1              # the last knockout, for the video
 var slow := 0                  # slow motion that is left
 var time_part := 0.0           # in slow motion: how far it is to the next tick
 var zoom := 1.0
+var online: Node               # online.gd, when the other player is on another computer
+var fight: Rollback            # keeps both computers in step
+var me := 0                    # online: which fighter is mine
+var late := 0                  # screen updates without news from the other player
+var alone_ticks := 0           # since they left
+var unseen: Array[Dictionary] = []
 
 @onready var world: Node2D = $World
 @onready var stage: StageView = $World/Stage
@@ -92,6 +99,13 @@ func _ready() -> void:
 		fighter_views[i].base_light = app.light_for(config, i)
 		fighter_views[i].tint = Ui.COLOURS[config["colours"][i]]
 		stats.append({"rounds": 0, "hits": 0, "blocks": 0, "combo": 0, "damage": 0})
+	if config["mode"] == "online" and replay == null and not by_hand:
+		online = app.online
+		online.start_fight(sim)
+		fight = online.fight
+		me = online.me()
+		effects.online = true
+		pause_menu.refresh()
 	boxes.sim = sim
 	stage.id = config.get("stage", Stages.ORDER[0])
 	effects.ground = stage.stage["ground"]
@@ -113,8 +127,26 @@ func _physics_process(_delta: float) -> void:
 	if paused:
 		for player: PlayerInput in players:
 			player.tapped = 0
-		return
+		if online == null:
+			return
+	if online != null:
+		if online.state == online.State.GONE and fight.final_tick < 0:
+			_left_alone()
+			return
+		if fight.broken:
+			online.stop("THE TWO GAMES WERE NOT THE SAME")
 	step()
+	if online != null:
+		online.send_controls()
+
+
+## The other player is gone in the middle of the fight.
+func _left_alone() -> void:
+	alone_ticks += 1
+	hud.waiting = ""
+	stage.advance(1 / 60.0)
+	if alone_ticks >= RESULTS_DELAY:
+		_show_results()
 
 
 ## One screen update. Slow motion only changes how often the match moves on, never the
@@ -141,6 +173,9 @@ func step() -> void:
 
 
 func _advance() -> void:
+	if fight != null:
+		_advance_online()
+		return
 	var inputs := [players[0].read(), players[1].read()]
 	if replay != null:
 		inputs = [0, 0]
@@ -158,28 +193,56 @@ func _advance() -> void:
 	sim.tick(inputs[0], inputs[1])
 	if replay == null and not match_over and not sim.training:
 		recording.record(inputs[0], inputs[1], sim.checksum())
-	_count_and_play_sounds()
+	_count(sim.events)
+	_show_tick(inputs)
+
+
+## Online: rollback.gd plays the tick. What was shown doesn't happen twice, and what counts
+## is only counted once it is certain.
+func _advance_online() -> void:
+	var moved := fight.step(0 if paused else players[0].read())
+	unseen.append_array(fight.events)
+	_count(fight.certain)
+	late = 0 if moved else late + 1
+	hud.waiting = "WAITING FOR %s" % online.who() if late > 40 else ""
+	if not moved:
+		return
+	sim.events.assign(unseen)
+	unseen.clear()
+	_show_tick([0, 0])
+
+
+func _show_tick(inputs: Array) -> void:
 	for view in fighter_views:
 		view.on_tick()
 	effects.on_tick(sim)
+	_play_sounds()
 	finisher.on_tick()
 	stage.quiet = sim.phase >= MatchSim.Phase.MATCH_END
 	hud.on_tick(sim, inputs)
 
 
-func _count_and_play_sounds() -> void:
+func _count(events: Array[Dictionary]) -> void:
+	for event in events:
+		if event["type"] == "hit":
+			var mine: Dictionary = stats[event["attacker"]]
+			mine["hits"] += 1
+			mine["damage"] += event["damage"]
+			mine["combo"] = maxi(mine["combo"], event["combo"])
+		elif event["type"] == "block":
+			stats[1 - event["attacker"]]["blocks"] += 1
+	stats[0]["rounds"] = sim.wins_1
+	stats[1]["rounds"] = sim.wins_2
+
+
+func _play_sounds() -> void:
 	for event in sim.events:
 		match event["type"]:
 			"hit":
-				var mine: Dictionary = stats[event["attacker"]]
-				mine["hits"] += 1
-				mine["damage"] += event["damage"]
-				mine["combo"] = maxi(mine["combo"], event["combo"])
 				Sound.play("hit_heavy" if event["heavy"] else "hit_light")
 				if event["heavy"] or event["combo"] >= 3:
 					stage.cheer(1.1)
 			"block":
-				stats[1 - event["attacker"]]["blocks"] += 1
 				Sound.play("block")
 			"grab", "escape", "clash":
 				Sound.play("block")
@@ -188,7 +251,7 @@ func _count_and_play_sounds() -> void:
 				Sound.play("cheer")
 				stage.cheer(3.5)
 				slow = SLOW_TICKS
-				ko_tick = recording.size()
+				ko_tick = event.get("tick", recording.size())
 				time_part = 0.0
 			"time":
 				Sound.play("bell")
@@ -196,21 +259,20 @@ func _count_and_play_sounds() -> void:
 				Sound.play("gong")
 			"finisher":
 				Sound.play("choose")
-	stats[0]["rounds"] = sim.wins_1
-	stats[1]["rounds"] = sim.wins_2
 	if sim.phase == MatchSim.Phase.INTRO and sim.phase_ticks == 40:
 		Sound.play("bell")
-	for fighter in sim.fighters:
-		if fighter.state_frame == 1 and fighter.hitstop == 0:
+	for i in 2:
+		var fighter := sim.fighters[i]
+		if effects.reached(i, 1):
 			if fighter.state == Fighter.State.LAND:
 				Sound.play("land")
 			elif fighter.state == Fighter.State.DOWN or fighter.state == Fighter.State.KO:
 				Sound.play("fall")
-		if fighter.state == Fighter.State.ATTACK and fighter.hitstop == 0:
+		if fighter.state == Fighter.State.ATTACK:
 			var info: Dictionary = data.moves[fighter.move]
-			if fighter.state_frame == info["startup"] - 1 and info["damage"] > 0 and not info["shoots"]:
+			if effects.reached(i, info["startup"] - 1) and info["damage"] > 0 and not info["shoots"]:
 				Sound.play("whoosh")
-			elif fighter.state_frame == info["startup"] + 1:
+			if effects.reached(i, info["startup"] + 1):
 				if info["shoots"]:
 					Sound.play("ball")
 				elif info["id"] == "ground_slam":
@@ -222,6 +284,10 @@ func _show_results() -> void:
 		return
 	if replay != null:
 		app.open("results", results)
+	elif fight != null:
+		var left := fight.final_tick < 0
+		app.open("results", {"config": config, "winner": me if left else sim.match_winner, "stats": stats,
+			"replay": fight.to_replay(), "ko_tick": ko_tick, "left": left})
 	else:
 		app.open("results", {"config": config, "winner": sim.match_winner, "stats": stats, "replay": recording, "ko_tick": ko_tick})
 
@@ -272,7 +338,7 @@ func set_paused(value: bool) -> void:
 	stepping = false
 	pause_menu.visible = value
 	pause_menu.index = 0
-	Sound.lower_music(value)
+	Sound.lower_music(value and online == null)
 
 
 func _exit_tree() -> void:
@@ -288,6 +354,11 @@ func toggle_debug() -> void:
 func change_partner(step: int) -> void:
 	partner = posmod(partner + step, PARTNERS.size())
 	cpu = Cpu.new(1, partner - 5) if partner >= 5 and partner <= 7 else null
+
+
+## Where a fighter's feet are on the screen.
+func on_screen(who: int) -> Vector2:
+	return world.position + fighter_views[who].place() * zoom
 
 
 func on_pad_lost() -> void:
@@ -308,10 +379,10 @@ func on_event(event: InputEvent) -> bool:
 				on_action("ok", 0)
 			return true
 	if event is InputEventKey and event.pressed:
-		if event.physical_keycode == KEY_TAB and not event.echo:
+		if event.physical_keycode == KEY_TAB and not event.echo and online == null:
 			toggle_debug()
 			return true
-		if event.physical_keycode == KEY_SPACE and paused:
+		if event.physical_keycode == KEY_SPACE and paused and online == null:
 			# Moves one frame at a time, to look closely at a move.
 			stepping = true
 			pause_menu.visible = false

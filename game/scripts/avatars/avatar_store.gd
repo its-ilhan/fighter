@@ -3,6 +3,7 @@ extends RefCounted
 ##   body.png, frames.json   the same frames as the mannequin
 ##   portrait.png, face.png  a big and a small picture for the menus
 ##   info.json               the name, and when it was made
+## The pictures of somebody you met online are .webp files, which are six times smaller.
 ## An empty id means the mannequin. Avatars that somebody plays with but doesn't want to
 ## keep go in a folder of their own, which is emptied when the game starts and stops.
 
@@ -11,6 +12,8 @@ const FOLDER := "user://avatars"
 const GUESTS := "user://avatars_guest"
 const GUEST := "guest_"            # how the id of an unsaved one starts
 const NAME_LENGTH := 10
+const PICTURES := {"body": 4096, "portrait": 512, "face": 128}    # and how big they can be
+const BIGGEST_PACK := 3 * 1024 * 1024
 
 static var _skins := {}
 
@@ -114,3 +117,98 @@ static func clean_name(words: String) -> String:
 		if (letter >= "A" and letter <= "Z") or (letter >= "0" and letter <= "9") or letter in [" ", "-", "."]:
 			out += letter
 	return out.left(NAME_LENGTH)
+
+
+# --- Sending a fighter to another computer ------------------------------------------------
+
+## Everything the other player needs to draw this fighter: the frame list and the pictures.
+## Takes a moment, so it runs beside the game. The photo isn't in here: nobody keeps it.
+static func pack(id: String) -> PackedByteArray:
+	var out := PackedByteArray()
+	if id == "" or not exists(id):
+		return out
+	var parts := [FileAccess.get_file_as_bytes(_folder(id) + "/frames.json")]
+	for picture: String in PICTURES:
+		var image := Image.load_from_file(ProjectSettings.globalize_path("%s/%s.png" % [_folder(id), picture])) \
+			if FileAccess.file_exists("%s/%s.png" % [_folder(id), picture]) else null
+		if image != null:
+			image.convert(Image.FORMAT_RGBA8)
+		parts.append(image.save_webp_to_buffer(false) if image != null else PackedByteArray())
+	for part: PackedByteArray in parts:
+		var size := PackedByteArray([0, 0, 0, 0])
+		size.encode_u32(0, part.size())
+		out.append_array(size)
+		out.append_array(part)
+	return out
+
+
+## Saves a fighter that came from another computer, until the game is closed. It can come
+## from a stranger, so nothing in it is trusted. Returns the id, or "" if something is wrong.
+static func unpack(bytes: PackedByteArray, fighter_name: String) -> String:
+	var parts := []
+	var at := 0
+	while at + 4 <= bytes.size() and parts.size() <= PICTURES.size():
+		var size := bytes.decode_u32(at)
+		if size > bytes.size() - at - 4:
+			return ""
+		parts.append(bytes.slice(at + 4, at + 4 + size))
+		at += 4 + size
+	if parts.size() != PICTURES.size() + 1 or at != bytes.size():
+		return ""
+	var sizes := {}
+	for i in PICTURES.size():
+		var picture: String = PICTURES.keys()[i]
+		sizes[picture] = _webp_size(parts[i + 1])
+		if sizes[picture] == Vector2i.ZERO or maxi(sizes[picture].x, sizes[picture].y) > PICTURES[picture]:
+			return ""
+	var frames := _clean_frames(parts[0], sizes["body"])
+	if frames.is_empty():
+		return ""
+	var id := "%sonline_%d_%04d" % [GUEST, int(Time.get_unix_time_from_system()), randi() % 10000]
+	DirAccess.make_dir_recursive_absolute(_folder(id))
+	for i in PICTURES.size():
+		var picture: String = PICTURES.keys()[i]
+		var image := Image.new()
+		if image.load_webp_from_buffer(parts[i + 1]) != OK or image.get_size() != sizes[picture]:
+			remove_folder(_folder(id))
+			return ""
+		FileAccess.open("%s/%s.webp" % [_folder(id), picture], FileAccess.WRITE).store_buffer(parts[i + 1])
+	FileAccess.open(_folder(id) + "/frames.json", FileAccess.WRITE).store_string(JSON.stringify(frames))
+	FileAccess.open(_folder(id) + "/info.json", FileAccess.WRITE).store_string(JSON.stringify({
+		"name": clean_name(fighter_name) if clean_name(fighter_name).strip_edges() != "" else "FIGHTER", "made": 0, "version": 2}))
+	return id
+
+
+## Reads how big a picture is before opening it: a tiny file can hold a gigantic picture.
+static func _webp_size(picture: PackedByteArray) -> Vector2i:
+	if picture.size() < 25 or picture.slice(0, 4).get_string_from_ascii() != "RIFF" or picture.slice(8, 16).get_string_from_ascii() != "WEBPVP8L" \
+			or picture[20] != 0x2F:
+		return Vector2i.ZERO
+	var bits := picture.decode_u32(21)
+	return Vector2i((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1)
+
+
+## Copies only what belongs in a frame list, and only if every frame is there.
+static func _clean_frames(text: PackedByteArray, sheet: Vector2i) -> Dictionary:
+	var json := JSON.new()
+	if text.size() > 100000 or json.parse(text.get_string_from_ascii()) != OK:
+		return {}
+	var raw: Variant = json.data
+	if raw is not Dictionary or raw.get("frames") is not Dictionary:
+		return {}
+	var places := {}
+	for frame: String in FighterSkin.mannequin().frames:
+		var place: Variant = raw["frames"].get(frame)
+		if place is not Dictionary:
+			return {}
+		var numbers := []
+		for list: Array in [["rect", 4], ["offset", 2]]:
+			var found: Variant = place.get(list[0])
+			if found is not Array or found.size() != list[1] or not found.all(func(n: Variant) -> bool: return n is float and absf(n) <= 4096):
+				return {}
+			numbers.append(found.map(func(n: float) -> int: return int(n)))
+		var rect: Array = numbers[0]
+		if rect.min() < 0 or rect[0] + rect[2] > sheet.x or rect[1] + rect[3] > sheet.y:
+			return {}
+		places[frame] = {"rect": rect, "offset": numbers[1]}
+	return {"fine": clampi(int(raw["fine"]) if raw.get("fine") is float else 2, 1, 4), "frames": places}

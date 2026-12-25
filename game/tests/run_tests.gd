@@ -16,6 +16,7 @@ const Sound := preload("res://scripts/app/sound.gd")
 const Settings := preload("res://scripts/app/settings.gd")
 const Lang := preload("res://scripts/app/lang.gd")
 const Ui := preload("res://scripts/app/ui.gd")
+const Online := preload("res://scripts/online/online.gd")
 const S := Fighter.State
 const PX := 256
 
@@ -49,6 +50,7 @@ func _initialize() -> void:
 		test_sounds()
 		test_language()
 		test_saved_fighters()
+		test_sent_fighters()
 		await test_mouse()
 	print("\n%d checks passed, %d failed" % [passed, failed])
 	quit(1 if failed > 0 else 0)
@@ -608,6 +610,67 @@ func test_saved_fighters() -> void:
 
 
 ## Opens the real menus and uses only the mouse.
+func test_sent_fighters() -> void:
+	# A fighter with small pictures, the way the avatar maker saves it.
+	var sheet := Image.create(2048, 1400, false, Image.FORMAT_RGBA8)
+	sheet.fill_rect(Rect2i(10, 10, 300, 300), Color.RED)
+	var folder := "user://avatars/test_sent"
+	DirAccess.make_dir_recursive_absolute(folder)
+	sheet.save_png(folder + "/body.png")
+	Image.create(192, 192, false, Image.FORMAT_RGBA8).save_png(folder + "/portrait.png")
+	Image.create(28, 28, false, Image.FORMAT_RGBA8).save_png(folder + "/face.png")
+	var places := {}
+	for frame: String in FighterSkin.mannequin().frames:
+		places[frame] = {"rect": [10, 10, 90, 200], "offset": [-45, -198]}
+	var write := func(frames: Dictionary) -> PackedByteArray:
+		FileAccess.open(folder + "/frames.json", FileAccess.WRITE).store_string(JSON.stringify({"fine": 2, "frames": frames, "more": "x"}))
+		return AvatarStore.pack("test_sent")
+	FileAccess.open(folder + "/info.json", FileAccess.WRITE).store_string('{"name": "RITU", "version": 2}')
+	var pack: PackedByteArray = write.call(places)
+	var id := AvatarStore.unpack(pack, "Ritu <b>")
+	check(AvatarStore.is_guest(id) and AvatarStore.name_of(id) == "RITU B" and pack.size() < 60000, "a fighter can be sent to another computer (%d kB)" % (pack.size() / 1000))
+	var skin := AvatarStore.skin(id)
+	check(skin.body.get_size() == Vector2(2048, 1400) and skin.frames.size() == places.size() and skin.face != null, "and looks the same there")
+	check(not FileAccess.get_file_as_string("user://avatars_guest/%s/frames.json" % id).contains("more"), "only what belongs in the frame list is kept")
+	# It can come from a stranger.
+	var bad := {"cut off": pack.slice(0, pack.size() - 9), "empty": PackedByteArray(), "too much": pack + PackedByteArray([1, 2, 3])}
+	var gone := places.duplicate()
+	gone.erase("idle_0")
+	bad["a frame is missing"] = write.call(gone)
+	var outside := places.duplicate()
+	outside["idle_0"] = {"rect": [2000, 0, 200, 200], "offset": [0, 0]}
+	bad["a frame outside the picture"] = write.call(outside)
+	var words := places.duplicate()
+	words["idle_0"] = {"rect": "x", "offset": [0, 0]}
+	bad["words instead of numbers"] = write.call(words)
+	Image.create(8000, 60, false, Image.FORMAT_RGBA8).save_png(folder + "/body.png")
+	bad["a giant picture"] = write.call(places)
+	var refused := []
+	for what: String in bad:
+		if AvatarStore.unpack(bad[what], "X") != "":
+			refused.append(what)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	Engine.print_error_messages = false
+	for i in 300:
+		var broken := pack.duplicate()
+		for k in 5:
+			broken[rng.randi_range(0, 200 if i % 2 == 0 else broken.size() - 1)] = rng.randi() & 255
+		var got := AvatarStore.unpack(broken, "X")
+		if got != "" and AvatarStore.skin(got) == FighterSkin.mannequin():
+			refused.append("damaged")
+	Engine.print_error_messages = true
+	check(refused.is_empty(), "broken fighters are refused: %s" % [refused])
+	AvatarStore.delete("test_sent")
+	AvatarStore.forget_guests()
+	check(DirAccess.get_directories_at("user://avatars_guest").is_empty(), "sent fighters are forgotten when the game closes")
+	var codes := {}
+	for i in 200:
+		codes[Online.new_code()] = true
+	check(codes.size() > 195 and codes.keys().all(func(c: String) -> bool: return c.length() == 4 and not c.contains("I") and not c.contains("O")), "room codes are easy to read")
+	check(not Online.EpicLine.can_play() or not Online.EpicLine.values().is_empty(), "without Epic's values, only the Wi-Fi is used")
+
+
 func test_mouse() -> void:
 	var kept := FileAccess.get_file_as_bytes(Settings.PATH)      # the player's own settings
 	var app: Node = load("res://scenes/main.tscn").instantiate()

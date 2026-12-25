@@ -272,8 +272,12 @@ class PhoneFirewall(unittest.TestCase):
         self.assertEqual({w for words in added for w in words if w.startswith("name=")}, {"name=" + allow_phones.RULE})
         for words in added:
             self.assertIn("remoteip=localsubnet", words)
-            self.assertIn("localport=8720-8749", words)
-            self.assertTrue(any(w.startswith("program=") for w in words))
+            if "protocol=UDP" in words:      # a friend's game on the same Wi-Fi
+                self.assertIn("localport=8750-8759", words)
+            else:
+                self.assertIn("localport=8720-8749", words)
+                self.assertTrue(any(w.startswith("program=") for w in words))
+        self.assertEqual(sum("protocol=UDP" in words for words in added), 1)
         for words in told:
             if words[0] == "delete":
                 self.assertTrue("name=" + allow_phones.RULE in words or any(w.startswith("program=") for w in words), words)

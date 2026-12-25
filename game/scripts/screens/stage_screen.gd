@@ -21,9 +21,14 @@ var view := StageView.new()
 var leaving := 0
 var over := -1                # the picture under the mouse
 var over_button := false
+var online := false           # both players choose, and one of the two is picked
+var voted := false
 
 
 func _ready() -> void:
+	online = config["mode"] == "online"
+	if online:
+		back_label = "LEAVE"
 	chosen = maxi(0, choices.find(Settings.stage))
 	view.show_behind_parent = true
 	add_child(view)
@@ -53,14 +58,28 @@ func _choose() -> void:
 	Sound.play("choose")
 	Settings.stage = choices[chosen]
 	Settings.save_file()
+	if online:
+		voted = true
+		app.online.vote(choices[chosen] if choices[chosen] != RANDOM else Stages.ORDER.pick_random())
+		return
 	config["stage"] = choices[chosen] if choices[chosen] != RANDOM else Stages.ORDER.pick_random()
 	view.id = config["stage"]
 	view.cheer(2.0)
 	leaving = 26
 
 
+## Online: both have chosen.
+func _picked() -> void:
+	config = app.online.next_config.duplicate()
+	chosen = choices.find(config["stage"])
+	view.id = config["stage"]
+	view.cheer(2.0)
+	Sound.play("choose")
+	leaving = 80
+
+
 func on_action(action: String, _player: int) -> void:
-	if leaving > 0:
+	if leaving > 0 or (voted and action != "back"):
 		return
 	match action:
 		"left", "up":
@@ -72,7 +91,9 @@ func on_action(action: String, _player: int) -> void:
 				_choose()
 		"back":
 			Sound.play("back")
-			if app.pages.size() > 1:
+			if online:
+				app.open("title")
+			elif app.pages.size() > 1:
 				app.pop()
 			else:
 				app.start_select(config)
@@ -86,7 +107,7 @@ func on_event(event: InputEvent) -> bool:
 			if event.physical_keycode == Settings.keys[player][5]:       # heavy punch: back
 				on_action("back", player)
 				return true
-	if event is InputEventMouse:
+	if event is InputEventMouse and not voted:
 		var place := mouse_at(event)
 		var pressed: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
 		over_button = BUTTON.grow(2).has_point(place)
@@ -109,6 +130,8 @@ func _physics_process(delta: float) -> void:
 	view.camera = sin(clock / 150.0) * 60
 	view.position = Vector2(320 - view.camera, GROUND)
 	view.advance(delta)
+	if online and leaving == 0 and app.online != null and not app.online.next_config.is_empty():
+		_picked()
 	if leaving > 0:
 		leaving -= 1
 		if leaving == 0:
@@ -127,7 +150,13 @@ func _draw() -> void:
 		draw_rect(Rect2(at.x - wide / 2, at.y - 125, wide, 14), Color(0.05, 0.03, 0.1, 0.62))
 		Ui.center(self, names[player], at.y - 114, Ui.COLOURS[config["colours"][player]].lightened(0.3), 8, at.x)
 	draw_rect(Rect2(0, 0, 640, 68), Color(Ui.PANEL, 0.72))
-	Ui.center(self, "CHOOSE A LOCATION", 21, Ui.CREAM)
+	Ui.center(self, "CHOOSE A LOCATION" if not online or leaving == 0 else "YOU FIGHT HERE:", 21, Ui.CREAM)
+	if online and leaving == 0 and app.online != null:
+		var news: String = "%s IS CHOOSING..." if voted else "%s HAS CHOSEN" if app.online.their_vote != "" else ""
+		if news != "":
+			news = news % app.online.who()
+			draw_rect(Rect2(312 - Ui.width(news) / 2, 74, Ui.width(news) + 16, 20), Color(Ui.PANEL, 0.82))
+			Ui.center(self, news, 88, Ui.GOLD)
 	var random: bool = choices[chosen] == RANDOM and leaving == 0
 	Ui.center(self, "RANDOM" if random else view.stage["name"], 44, Ui.GOLD, 16)
 	Ui.center(self, "A SURPRISE" if random else view.stage["about"], 61, Ui.GREY)
@@ -141,8 +170,8 @@ func _draw() -> void:
 		else:
 			draw_texture_rect_region(Stages.small(choices[i]), card.grow(-2), Rect2(12, 12, 296, 133), Color.WHITE if lit else Color(0.8, 0.78, 0.86) if i == over else Color(0.62, 0.6, 0.68))
 		draw_rect(card, Ui.GOLD if lit else Ui.CREAM if i == over else Color("56536f"), false, 3.0 if lit else 2.0)
-	var sure := leaving > 0
+	var sure := leaving > 0 or voted
 	draw_rect(BUTTON, Ui.GREEN if sure else Ui.GOLD if over_button else Color("3a3110"))
 	draw_rect(BUTTON, Ui.GREEN if sure else Ui.GOLD, false, 2.0)
 	Ui.center(self, "FIGHT HERE", BUTTON.position.y + 14, Color.WHITE if sure or over_button else Ui.GOLD)
-	Ui.center(self, "LEFT / RIGHT OR CLICK: LOOK    OK: FIGHT HERE    ESC: BACK", 354, Ui.GREY)
+	Ui.center(self, "BOTH OF YOU CHOOSE. ONE OF THE TWO IS PICKED." if online else "LEFT / RIGHT OR CLICK: LOOK    OK: FIGHT HERE    ESC: BACK", 354, Ui.GREY)

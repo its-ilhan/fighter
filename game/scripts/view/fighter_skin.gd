@@ -44,10 +44,10 @@ void fragment() {
 
 ## Reads a fighter's folder. Returns false if something is missing.
 func open(folder: String) -> bool:
-	body = _picture(folder + "/body.png")
-	colour = _picture(folder + "/colour.png")
-	portrait = _picture(folder + "/portrait.png")
-	face = _picture(folder + "/face.png")
+	body = _picture(folder + "/body")
+	colour = _picture(folder + "/colour")
+	portrait = _picture(folder + "/portrait")
+	face = _picture(folder + "/face")
 	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(folder + "/frames.json"))
 	if body == null or raw is not Dictionary:
 		return false
@@ -62,7 +62,8 @@ func open(folder: String) -> bool:
 
 func _picture(path: String) -> Texture2D:
 	if path.begins_with("res://"):
-		return load(path) if ResourceLoader.exists(path) else null
+		return load(path + ".png") if ResourceLoader.exists(path + ".png") else null
+	path += ".png" if FileAccess.file_exists(path + ".png") else ".webp"
 	if not FileAccess.file_exists(path):
 		return null
 	var image := Image.load_from_file(path)

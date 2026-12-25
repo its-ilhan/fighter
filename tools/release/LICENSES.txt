@@ -1,0 +1,49 @@
+This game is made with free and open programs. Thank you to everybody who made them.
+
+GODOT ENGINE (godotengine.org/license)
+Copyright (c) 2014-present Godot Engine contributors.
+Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this
+software and associated documentation files (the "Software"), to deal in the Software
+without restriction, including without limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons
+to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
+FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+Godot itself uses FreeType, ENet, mbed TLS, libwebp and others:
+https://github.com/godotengine/godot/blob/master/COPYRIGHT.txt
+Portions of this software are copyright (c) The FreeType Project (www.freetype.org).
+
+EPIC ONLINE SERVICES GODOT (github.com/3ddelano/epic-online-services-godot)
+Copyright (c) 2022 Delano Lourenco. MIT License, the same words as above.
+The Epic Online Services SDK is (c) Epic Games, Inc., and used under its own terms.
+
+THE AVATAR MAKER
+It runs as a separate program, in the folder avatar_maker. The full licence of each part is
+in avatar_maker/python/LICENSE.txt or avatar_maker/python/Lib/site-packages/<name>.dist-info.
+
+  Python                     Python Software Foundation License
+  MediaPipe                  Apache License 2.0, Google
+  OpenCV                     Apache License 2.0
+  ONNX Runtime               MIT License, Microsoft
+  NumPy, protobuf, Pillow    BSD and MIT-style licences
+  segno (the QR code)        BSD License
+  silueta.onnx (cuts the person out)  U2-Net, Apache License 2.0, Xuebin Qin and others;
+                             smaller version from the rembg project, MIT License
+  FFmpeg (makes the videos)  GNU General Public License, version 3. A separate program that
+                             the package imageio-ffmpeg brings. Its source code:
+                             https://ffmpeg.org/download.html and https://www.gyan.dev/ffmpeg/builds
+  Microsoft Visual C++ files (c) Microsoft
+
+FONTS
+Press Start 2P, Baloo Da 2 and Atma, under the SIL Open Font License 1.1 (openfontlicense.org).

@@ -14,7 +14,7 @@ func _ready() -> void:
 
 
 func on_action(action: String, _player: int) -> void:
-	if action in ["ok", "start"] and clock > 15:
+	if action in ["ok", "start"] and clock > 15 and config["mode"] != "online":
 		clock = LENGTH
 
 

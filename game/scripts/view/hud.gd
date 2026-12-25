@@ -31,6 +31,7 @@ var last_hit := ""
 var move_name := ["", ""]      # in training: what was just done, and for how long to show it
 var move_time := [0, 0]
 var input_log := [[], []]
+var waiting := ""              # online: who we are waiting for
 
 
 func _ready() -> void:
@@ -119,10 +120,31 @@ func _draw() -> void:
 	draw_rect(Rect2(PAUSE_BUTTON.position + Vector2(9, 3), Vector2(3, 8)), Color(CREAM, 0.8))
 	if game.debug:
 		_draw_debug(sim)
+	if game.online != null:
+		_draw_online(sim)
 	if game.replay != null and not game.stepping:
 		_center("REPLAY    ESC: LEAVE", 62, GOLD)
 	if game.stepping:
 		_center("PAUSED   SPACE: NEXT FRAME   ESC: PLAY", 62, GOLD)
+
+
+## Which fighter is mine, how good the connection is, and trouble with it.
+func _draw_online(sim: MatchSim) -> void:
+	if sim.phase == MatchSim.Phase.INTRO and sim.round_number == 1:
+		var at: Vector2 = game.on_screen(game.me) - Vector2(0, 116 - absf(sin(sim.frame * 0.1)) * 4)
+		var color: Color = Ui.COLOURS[game.config["colours"][game.me]].lightened(0.25)
+		_center_at("YOU", at.y - 11, color, at.x)
+		draw_colored_polygon(PackedVector2Array([at + Vector2(-7, -9), at + Vector2(7, -9), at]), color)
+	var ping: float = game.online.ping
+	if ping > 0.0 and sim.phase <= MatchSim.Phase.ROUND_END:
+		_center("%d MS" % roundi(ping), 72, GREY if ping < 180 else RED)
+	if game.alone_ticks > 0:
+		draw_rect(Rect2(0, 128, 640, 56), Color(0, 0, 0, 0.7))
+		_center(game.online.problem, 150, CREAM)
+		_center("YOU WIN!", 176, GOLD, 16)
+	elif waiting != "":
+		draw_rect(Rect2(0, 140, 640, 30), Color(0, 0, 0, 0.7))
+		_center(waiting, 160, GOLD)
 
 
 func _draw_bars(sim: MatchSim) -> void:
@@ -173,6 +195,9 @@ func _draw_messages(sim: MatchSim) -> void:
 				_text(combo_text[i], Vector2(24, 92), GOLD, 16)
 			else:
 				_right(combo_text[i], 616, 92, GOLD, 16)
+	# Online, a knockout is only shown once it is certain.
+	if game.fight != null and sim.phase in [MatchSim.Phase.ROUND_END, MatchSim.Phase.FINISH] and game.fight.certain_phase == MatchSim.Phase.FIGHT:
+		return
 	match sim.phase:
 		MatchSim.Phase.INTRO:
 			if sim.phase_ticks > 40:
@@ -205,15 +230,16 @@ func _draw_finish(sim: MatchSim) -> void:
 	var left := sim.phase_ticks / float(MatchSim.FINISH_TICKS)
 	draw_rect(Rect2(240, 130, 160, 4), Color(0, 0, 0, 0.6))
 	draw_rect(Rect2(240 + 80 * (1 - left), 130, 160 * left, 4), GOLD)
-	if game.replay != null or (sim.match_winner == 1 and game.cpu != null):
+	if game.replay != null or (sim.match_winner == 1 and game.cpu != null) or (game.fight != null and sim.match_winner != game.me):
 		return
+	var hands: int = sim.match_winner if game.fight == null else 0
 	var kinds := FinisherView.kinds(game.stage.id)
 	draw_rect(Rect2(0, 316, 640, 44), Color(0, 0, 0, 0.7))
 	for i in 3:
 		var middle := 110 + i * 210
-		var button := Settings.key_name(Settings.keys[sim.match_winner][4 + i])
-		if PlayerInput.pad_for(sim.match_winner) >= 0:
-			button += " / " + Settings.button_name(Settings.buttons[sim.match_winner][4 + i])
+		var button := Settings.key_name(Settings.keys[hands][4 + i])
+		if PlayerInput.pad_for(hands) >= 0:
+			button += " / " + Settings.button_name(Settings.buttons[hands][4 + i])
 		_center_at(button, 334, GOLD, middle)
 		_center_at(FinisherView.TITLES[kinds[i]], 349, CREAM, middle)
 
@@ -240,12 +266,15 @@ func _draw_controls(y: float) -> void:
 			break
 		var x := 24.0 if i == 0 else 352.0
 		var k: Array = Settings.keys[i].map(Settings.key_name)
-		_text("PLAYER %d" % (i + 1), Vector2(x, y), Ui.COLOURS[game.config["colours"][i]])
+		if game.online != null:
+			_text("YOU", Vector2(x, y), Ui.COLOURS[game.config["colours"][game.me]])
+		else:
+			_text("PLAYER %d" % (i + 1), Vector2(x, y), Ui.COLOURS[game.config["colours"][i]])
 		var arrows: bool = Settings.keys[i].slice(0, 4) == Settings.DEFAULT_KEYS[1].slice(0, 4)
 		_text("MOVE   " + ("ARROW KEYS" if arrows else "%s %s %s %s" % [k[0], k[2], k[1], k[3]]), Vector2(x, y + 14))
 		_text("LIGHT %s   HEAVY %s   TAUNT %s" % [k[4], k[5], k[8]], Vector2(x, y + 26))
 		_text("KICK  %s   BLOCK %s" % [k[6], k[7]], Vector2(x, y + 38))
-	_center("ESC: PAUSE, ALL MOVES AND SETTINGS", y + 60, GOLD)
+	_center("ESC: ALL MOVES AND SETTINGS" if game.online != null else "ESC: PAUSE, ALL MOVES AND SETTINGS", y + 60, GOLD)
 
 
 func _draw_debug(sim: MatchSim) -> void:

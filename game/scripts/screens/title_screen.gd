@@ -10,7 +10,8 @@ var view := StageView.new()
 
 
 func _ready() -> void:
-	list_top = 148
+	list_top = 142
+	row_height = 19
 	row_width = 180
 	_main_list()
 	view.id = app.menu_stage()
@@ -34,6 +35,7 @@ func _main_list(start := 0) -> void:
 	items = [
 		{"label": "2 PLAYERS", "go": func() -> void: app.start_select({"mode": "versus"})},
 		{"label": "VS COMPUTER", "go": _level_list},
+		{"label": "ONLINE", "go": func() -> void: app.start_select({"mode": "online"})},
 		{"label": "TRAINING", "go": func() -> void: app.start_select({"mode": "training"})},
 		{"label": "AVATARS", "go": func() -> void: app.open("fighters")},
 		{"label": "MOVES", "go": func() -> void: app.push("moves")},
@@ -59,7 +61,7 @@ func go_back() -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, 640, 360), Color(Ui.NIGHT, 0.34))
-	draw_rect(Rect2(214, 136, 212, 160), Color(Ui.PANEL, 0.82))
+	draw_rect(Rect2(214, 134, 212, 14 + items.size() * row_height), Color(Ui.PANEL, 0.82))
 	draw_rect(Rect2(0, 332, 640, 28), Color(Ui.PANEL, 0.72))
 	for x: float in [116.0, 524.0]:
 		draw_set_transform(Vector2(x, 302), 0.0, Vector2(2, 2))

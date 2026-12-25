@@ -544,7 +544,7 @@ func _draw_wrapped(words: String, y: float, color := Ui.CREAM) -> void:
 
 func _draw_setup() -> void:
 	if PhotoHelper.check() == PhotoHelper.Setup.NO_PROJECT:
-		_lines(["TAKING PHOTOS ONLY WORKS", "FROM THE PROJECT FOLDER FOR NOW."], 160)
+		_lines(["THE FOLDER avatar_maker IS MISSING.", "UNZIP THE WHOLE GAME AGAIN."], 160)
 		return
 	_lines(["THE AVATAR MAKER IS NOT", "INSTALLED YET. OPEN THE PROJECT", "FOLDER AND DOUBLE-CLICK"], 130)
 	Ui.center(self, "setup_avatars.bat", 196, Ui.GOLD, 16, MIDDLE)

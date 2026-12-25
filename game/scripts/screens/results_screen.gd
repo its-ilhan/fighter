@@ -9,6 +9,7 @@ var winner := 0
 var stats: Array = []
 var replay: RefCounted
 var ko_tick := -1             # when the last knockout was, -1 for none
+var left := false             # online: the other player went away during the fight
 var view := StageView.new()
 
 
@@ -32,6 +33,11 @@ func _ready() -> void:
 		{"label": "SAVE KO VIDEO", "go": func() -> void: app.push("clip", {"config": config, "winner": winner, "replay": replay, "ko_tick": ko_tick})},
 		{"label": "MAIN MENU", "go": func() -> void: app.open("title")},
 	]
+	if config["mode"] == "online":
+		items[0] = {"label": "REMATCH", "go": _ask_again}
+		items = items.filter(func(item: Dictionary) -> bool: return not item["label"] in ["CHANGE FIGHTERS", "CHANGE LOCATION"])
+		list_top = 246
+		_show_online()
 	if ko_tick < 0:
 		items = items.filter(func(item: Dictionary) -> bool: return item["label"] != "SAVE KO VIDEO")
 
@@ -40,14 +46,32 @@ func go_back() -> void:
 	app.open("title")
 
 
+## Both have to want a rematch. Then both choose a location again.
+func _ask_again() -> void:
+	if app.online != null and not app.online.again:
+		app.online.want_again()
+
+
+func _show_online() -> void:
+	var here: bool = app.online != null and app.online.state == app.online.State.TOGETHER
+	if not here and items[0]["label"] != "FIND SOMEBODY ELSE":
+		items[0] = {"label": "FIND SOMEBODY ELSE", "go": func() -> void: app.start_select({"mode": "online"})}
+	elif here and app.online.again:
+		items[0]["label"] = "WAITING FOR %s" % app.online.who()
+
+
 func _physics_process(delta: float) -> void:
 	super(delta)
 	view.advance(delta)
+	if config["mode"] == "online":
+		_show_online()
+		if app.online != null and app.online.rematch:
+			app.open("stage", {"config": config})
 
 
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, 640, 360), Color(Ui.NIGHT, 0.38))
-	draw_rect(Rect2(190, 230, 260, 8 + items.size() * row_height), Color(Ui.PANEL, 0.82))
+	draw_rect(Rect2(190, list_top - 4, 260, 8 + items.size() * row_height), Color(Ui.PANEL, 0.82))
 	var names: Array = app.names_for(config)
 	var color: Color = Ui.COLOURS[config["colours"][winner]]
 	Ui.center(self, names[winner] + " WINS!", 44, color, 24)
@@ -65,4 +89,10 @@ func _draw() -> void:
 		for player in 2:
 			var better: bool = stats[player][rows[i][1]] > stats[1 - player][rows[i][1]]
 			Ui.right(self, str(stats[player][rows[i][1]]), 334 if player == 0 else 456, y, Ui.GOLD if better else Ui.CREAM)
+	var news := ""
+	if app.online != null:
+		news = app.online.problem if app.online.problem != "" or not app.online.they_again else "%s WANTS A REMATCH!" % app.online.who()
+	if news != "":
+		draw_rect(Rect2(312 - Ui.width(news) / 2, 208, Ui.width(news) + 16, 20), Color(Ui.PANEL, 0.88))
+		Ui.center(self, news, 222, Ui.GREEN if app.online.problem == "" else Ui.RED)
 	draw_items()

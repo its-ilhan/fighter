@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+game/epic.cfg
 
 # People's photos stay on this computer
 photos/
