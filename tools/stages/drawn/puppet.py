@@ -6,8 +6,9 @@ hitboxes are. x goes forward, y up, in game pixels.
 import cv2
 import numpy as np
 
-from . import colour
-from .body import CELLS, FROM, OVER, TO
+from avatar import colour
+from avatar.body import CELLS, FROM, OVER, TO
+
 from .head import draw_head
 from .ink import BASE, DEEP, LIT, SHADE, SHINE, Canvas, spline, tones
 

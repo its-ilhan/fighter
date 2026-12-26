@@ -35,7 +35,7 @@ sys.path.insert(0, str(ROOT / "pipeline"))
 BIGGEST_UPLOAD = 25 * 1024 * 1024
 GAME_GONE = 40          # seconds without a word from the game before this closes
 NAME_LENGTH = 10
-CHANGES = ("sex", "hair", "glasses", "beard", "skin", "top", "length", "legs", "bottom")
+CHANGES = ("sex", "light", "glasses", "length", "legs", "feet")
 
 
 def clean_name(name):
@@ -78,7 +78,7 @@ class Session:
         self.name = ""
         self.stage = "waiting"        # waiting, checking, look, making, ready, failed
         self.problem = ""             # why the last photo can't be used
-        self.looks = None             # what the person looks like: numbers, no photo
+        self.looks = None             # the person, cut out of the photo. Never saved
         self.version = 0              # goes up with every new preview
         self.share = 0.0
         self.folder = ""
@@ -87,9 +87,10 @@ class Session:
         self.busy = threading.Lock()
 
     def view(self):
+        looks = self.looks            # another thread may forget it any moment
         return {"stage": self.stage, "problem": self.problem, "share": round(self.share, 3), "folder": self.folder, "name": self.name,
-                "phone": self.phone_seen, "version": self.version, "guessed": self.looks.guessed if self.looks else [],
-                "choices": make().choices(self.looks) if self.looks else {}}
+                "phone": self.phone_seen, "version": self.version, "guessed": looks.guessed if looks else [],
+                "choices": make().choices(looks) if looks else {}}
 
 
 def make():
@@ -182,7 +183,7 @@ class Studio:
             try:
                 make().finish(session.looks, folder, session.name, progress, self.pool)
                 shutil.rmtree(session.folder, ignore_errors=True)
-                session.folder, session.stage = str(folder), "ready"
+                session.folder, session.stage, session.looks = str(folder), "ready", None
             except InterruptedError:
                 shutil.rmtree(folder, ignore_errors=True)
             except Exception:

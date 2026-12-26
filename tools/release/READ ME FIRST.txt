@@ -13,7 +13,8 @@ PLAY
   Controllers work too. Every key can be changed in Settings.
 
 TAKE YOUR PHOTO
-  The photo never leaves your computer and is not saved. Only the drawn fighter is kept.
+  The photo never leaves your computer and is not saved. Only the pixel
+  fighter is kept. Let your arms hang down and stand with your feet a little apart.
   With a phone: the phone and this computer must be on the same Wi-Fi.
 
 PLAY ONLINE

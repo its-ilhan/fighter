@@ -1,8 +1,8 @@
-"""Step 5 of an avatar: turn the drawings into pixel art, two pixels per game pixel."""
-import cv2
+"""Turns the drawings into pixel art, two pixels per game pixel."""
 import numpy as np
 
-from . import colour
+from avatar import colour
+
 from .puppet import ZOOM
 
 FINE = 2                      # sprite pixels per game pixel
@@ -38,24 +38,3 @@ def shrink(canvas):
     ink = drawn & ((inked >= STEP * STEP * 0.42) | (best < 0))
     out[ink, :3], out[ink, 3] = colour.INK, 255
     return out
-
-
-def pack(frames, sheet_width=2048):
-    """All frames on one sheet, and where each one sits. frames holds, for each name, the
-    picture and the game pixel in its top left corner."""
-    x = y = row = 0
-    places, cuts = {}, {}
-    for name, (image, origin) in frames.items():
-        ys, xs = np.nonzero(image[..., 3])
-        x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
-        w, h = int(x1 - x0), int(y1 - y0)
-        if x + w > sheet_width:
-            x, y, row = 0, y + row + 1, 0
-        places[name] = {"rect": [x, y, w, h], "offset": [int(x0) + origin[0] * FINE, int(y0) - origin[1] * FINE]}
-        cuts[name] = image[y0:y1, x0:x1]
-        x, row = x + w + 1, max(row, h)
-    sheet = np.zeros((y + row, sheet_width, 4), np.uint8)
-    for name, cut in cuts.items():
-        px, py, w, h = places[name]["rect"]
-        sheet[py:py + h, px:px + w] = cut
-    return sheet, places

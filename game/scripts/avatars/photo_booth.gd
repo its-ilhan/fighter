@@ -350,8 +350,7 @@ func _check_list() -> void:
 	items.append_array([
 		{"label": "NAME", "value": _name_text, "go": func() -> void: typing = true},
 	])
-	for row: Array in [["I AM", "sex"], ["HAIR", "hair"], ["GLASSES", "glasses"], ["BEARD", "beard"], ["SKIN TONE", "skin"], ["SHIRT", "length"], ["COLOUR", "top"],
-			["LEGS", "legs"], ["COLOUR ", "bottom"]]:
+	for row: Array in [["BRIGHTNESS", "light"], ["GLASSES", "glasses"], ["I AM", "sex"], ["SHIRT", "length"], ["LEGS", "legs"], ["FEET", "feet"]]:
 		if state["choices"].has(row[1]):
 			items.append({"label": row[0], "value": _choice.bind(row[1]), "change": _change.bind(row[1])})
 	items.append({"label": "NEW PHOTO", "go": _start.bind(source)})

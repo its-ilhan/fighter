@@ -342,7 +342,7 @@ def measure_glasses(looks, photo, middle, wide, tilt):
         sides.append(float((rows > noise * 1.9).mean()))
     line = min(sides)
     looks.debug_glasses = (round(best[0], 2), round(line, 2), round(max(sides), 2), round(float(noise), 1))
-    looks.glasses = bool(best[0] + 2 * line > 2.2)
+    looks.glasses = bool(best[0] > 0.8 or best[0] + 2 * line > 2.2)
     # Sunglasses: both eyes sit in an even, dark patch.
     skin_level = np.median(np.concatenate([grey[int(face[i][1]) - 5:int(face[i][1]) + 6, int(face[i][0]) - 5:int(face[i][0]) + 6].ravel() for i in (205, 425, 4)]))
     lens = [grey[int(e[1] - apart * 0.10):int(e[1] + apart * 0.16), int(e[0] - apart * 0.22):int(e[0] + apart * 0.22)] for e in eyes]

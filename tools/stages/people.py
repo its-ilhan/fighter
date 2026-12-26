@@ -10,11 +10,15 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "pipeline"))
-from avatar import body, looks as reading, make, sprite                    # noqa: E402
+from avatar import body, looks as reading, make                            # noqa: E402
 from avatar.photo import plain_face                                         # noqa: E402
-from avatar.puppet import Puppet                                            # noqa: E402
+from drawn.pixels import shrink                                             # noqa: E402
+from drawn.puppet import Puppet                                             # noqa: E402
 
 BLACK, WHITE = "BLACK", "WHITE"
+COLOURS = {"RED": (0.56, 0.19, 0.45), "BLUE": (0.50, 0.17, -1.75), "GREEN": (0.56, 0.15, 2.45), "YELLOW": (0.82, 0.16, 1.55),
+           "ORANGE": (0.68, 0.17, 0.95), "PURPLE": (0.48, 0.18, -1.05), "PINK": (0.70, 0.17, -0.10), "TEAL": (0.60, 0.11, -2.95),
+           "BLACK": (0.27, 0.016, -1.45), "WHITE": (0.94, 0.006, -1.45), "GREY": (0.58, 0.012, -1.45)}
 
 
 def person(woman=False, hair="SHORT", skin=4.0, top="BLUE", bottom="BLACK", kind="plain", sleeve=0.6, legs="TROUSERS", hem=0.0,
@@ -28,7 +32,7 @@ def person(woman=False, hair="SHORT", skin=4.0, top="BLUE", bottom="BLACK", kind
     p.beard = p.moustache = beard
     p.glasses, p.shades, p.glasses_size = glasses, False, (0.185, 0.150)
     p.eye_colour = np.array([0.36, 0.045, 0.055])
-    lab = {k: np.array([L, C * np.cos(h), C * np.sin(h)]) for k, (L, C, h) in make.COLOURS.items()}
+    lab = {k: np.array([L, C * np.cos(h), C * np.sin(h)]) for k, (L, C, h) in COLOURS.items()}
     p.top_cloth = body.Cloth(None, 1, lab[top][None])
     if kind != "plain":
         a, b = lab[top].copy(), lab[WHITE].copy()
@@ -83,7 +87,7 @@ def frames(p, names):
     puppet = Puppet(p)
     for n in names:
         c = puppet.draw(every[n], "happy" if n.startswith("cheer") else "calm")
-        out.append((sprite.shrink(c), c.origin))
+        out.append((shrink(c), c.origin))
     return out
 
 

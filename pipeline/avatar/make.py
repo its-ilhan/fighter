@@ -14,12 +14,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import body, colour, photo, sprite
-from .looks import STYLES, hair_style
-from .puppet import Puppet
+from . import body, photo, pixel
+from .real import Person, Puppet
 
 POSES = Path(__file__).parent.parent.parent / "tools" / "mannequin" / "poses.json"
-VERSION = 2
+VERSION = 4
 PREVIEW = ("idle_0", "idle_1", "idle_2", "idle_3", "heavy_1", "kick_2", "win_0", "win_1")
 
 # What the face does in each stance.
@@ -28,10 +27,6 @@ MOODS = [("hurt", "hurt"), ("fall", "hurt"), ("lying", "out"), ("win", "happy"),
          ("ball_1", "shout"), ("throw_2", "shout"), ("kick_2", "shout"), ("jump_kick_1", "shout"),
          ("light", "angry"), ("heavy", "angry"), ("kick", "angry"), ("jump_kick", "angry"), ("crouch_punch", "angry"), ("uppercut", "angry"),
          ("sweep", "angry"), ("ball", "angry"), ("throw", "angry"), ("block", "angry"), ("get_up", "angry"), ("run", "angry")]
-
-COLOURS = {"RED": (0.56, 0.19, 0.45), "BLUE": (0.50, 0.17, -1.75), "GREEN": (0.56, 0.15, 2.45), "YELLOW": (0.82, 0.16, 1.55),
-           "ORANGE": (0.68, 0.17, 0.95), "PURPLE": (0.48, 0.18, -1.05), "PINK": (0.70, 0.17, -0.10), "TEAL": (0.60, 0.11, -2.95),
-           "BLACK": (0.27, 0.016, -1.45), "WHITE": (0.94, 0.006, -1.45), "GREY": (0.58, 0.012, -1.45)}
 
 
 def poses():
@@ -43,17 +38,29 @@ def mood_of(name):
 
 
 def look_at(source, woman=False):
-    """What the person in a photo looks like. The photo isn't needed after this."""
-    return body.measure(photo.read(source), woman)
+    """Cuts the person out of a photo. The photo isn't needed after this."""
+    return cut(photo.read(source), woman)
 
 
-def draw_some(looks, names):
+def cut(picture, woman=False):
+    return Person(picture, body.measure(picture, woman))
+
+
+def draw_some(person, names):
     """Draws a few stances. Runs in a helper process when there is a pool."""
-    puppet, every, out = Puppet(looks), poses(), {}
+    puppet, every, out = Puppet(person), poses(), {}
     for name in names:
-        canvas = puppet.draw(every[name], mood_of(name))
-        out[name] = (sprite.shrink(canvas), canvas.origin)
+        stage = puppet.draw(every[name], mood_of(name))
+        out[name] = (pixel.finish(pixel.shrink(stage), person.palette, person.light, True), stage.origin)
     return out
+
+
+def choose_colours(person):
+    """One small set of colours for the whole fighter, so nothing flickers when it moves."""
+    if person.palette is None:
+        puppet, every = Puppet(person), poses()
+        small = [pixel.shrink(puppet.draw(every[name], mood_of(name))) for name in ("idle_0", "heavy_1", "win_0")]
+        person.palette = pixel.Palette(pixel.lively(np.concatenate([c[drawn & ~ink] for c, drawn, ink in small]), person.light))
 
 
 def wake_up():
@@ -69,15 +76,16 @@ def wake_up():
     return True
 
 
-def draw_frames(looks, folder, names=None, progress=lambda share: None, pool=None):
+def draw_frames(person, folder, names=None, progress=lambda share: None, pool=None):
     """Draws the stances and writes them as one sheet."""
+    choose_colours(person)
     names = list(names or poses())
     parts = [names[i:i + 3] for i in range(0, len(names), 3)]
     frames = {}
     if pool is not None:
         jobs = []
         try:
-            jobs = [pool.submit(draw_some, looks, part) for part in parts]
+            jobs = [pool.submit(draw_some, person, part) for part in parts]
             for job in as_completed(jobs):
                 frames.update(job.result())
                 progress(len(frames) / len(names))
@@ -89,39 +97,41 @@ def draw_frames(looks, folder, names=None, progress=lambda share: None, pool=Non
             frames = {}                      # no helpers after all: draw it here
     if len(frames) < len(names):
         for part in parts:
-            frames.update(draw_some(looks, part))
+            frames.update(draw_some(person, part))
             progress(len(frames) / len(names))
     frames = {name: frames[name] for name in names}
-    sheet, places = sprite.pack(frames, 2048 if len(names) > 12 else 1024)
+    sheet, places = pixel.pack(frames, 2048 if len(names) > 12 else 1024)
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     save(folder / "body.png", sheet)
-    (folder / "frames.json").write_text(json.dumps({"fine": sprite.FINE, "frames": places}))
+    (folder / "frames.json").write_text(json.dumps({"fine": pixel.FINE, "frames": places}))
 
 
-def draw_portraits(looks, folder):
+def draw_portraits(person, folder):
     """A big picture of the head and shoulders, and a small one of the face."""
-    puppet = Puppet(looks)
+    puppet = Puppet(person)
     pose = dict(poses()["walk_3"], look=0.30)
     x, y = pose["head"]
     parts = ("torso", "head", "far_arm", "near_arm")
     pose["order"] = ["far_leg", "pelvis", "near_leg", "far_arm", "torso", "near_arm", "head"]
     for name, size, wide, up in (("portrait", 192, 44.0, 23.5), ("face", 56, 30.0, 19.5)):
-        zoom = size * sprite.STEP / wide
-        canvas = puppet.draw(pose, "calm", (x - wide / 2 - 0.5, y + up, wide, wide), zoom, parts)
-        save(Path(folder) / f"{name}.png", sprite.shrink(canvas)[:size, :size])
+        zoom = size * pixel.STEP / wide
+        stage = puppet.draw(pose, "calm", (x - wide / 2 - 0.5, y + up, wide, wide), zoom, parts)
+        small = tuple(part[:size, :size] for part in pixel.shrink(stage))
+        colours = pixel.Palette(pixel.lively(small[0][small[1] & ~small[2]], person.light), 56)
+        save(Path(folder) / f"{name}.png", pixel.finish(small, colours, person.light))
 
 
-def preview(looks, folder):
+def preview(person, folder):
     """A few stances and the portrait, in a couple of seconds."""
-    draw_frames(looks, folder, PREVIEW)
-    draw_portraits(looks, folder)
+    draw_frames(person, folder, PREVIEW)
+    draw_portraits(person, folder)
 
 
-def finish(looks, folder, name="", progress=lambda share: None, pool=None):
+def finish(person, folder, name="", progress=lambda share: None, pool=None):
     """Everything the game needs."""
-    draw_frames(looks, folder, None, progress, pool)
-    draw_portraits(looks, folder)
+    draw_frames(person, folder, None, progress, pool)
+    draw_portraits(person, folder)
     (Path(folder) / "info.json").write_text(json.dumps({"name": name, "made": int(time.time()), "version": VERSION}))
 
 
@@ -135,56 +145,48 @@ def save(path, image):
 
 # --- Corrections by the player ----------------------------------------------------
 
-def choices(looks):
-    """What can be changed, with the present choice, in words for the menu."""
-    out = {"sex": "FEMALE" if looks.woman else "MALE", "hair": looks.hair_style,
-           "glasses": "SHADES" if looks.shades else "GLASSES" if looks.glasses else "NONE",
-           "beard": ("NONE", "STUBBLE", "BEARD")[max(looks.beard, looks.moustache)],
-           "skin": int(round(looks.skin)) + 1, "top": getattr(looks, "top_name", "PHOTO"), "length": "LONG" if looks.hem > 0.12 else "SHORT",
-           "legs": looks.legs, "bottom": getattr(looks, "bottom_name", "PHOTO")}
-    if looks.woman:
-        out.pop("beard")
+FEET = ["SHOES", "SANDALS", "BAREFOOT"]
+LIGHT = 3                    # steps lighter or darker
+
+
+def choices(person):
+    """What can be changed, with the present choice, in words for the menu. Face, hair and
+    clothes are the real ones, so there is little left to correct."""
+    out = {"sex": "FEMALE" if person.woman else "MALE", "light": f"{person.light:+d}" if person.light else "0",
+           "glasses": person.head.wears, "feet": person.feet}
+    if person.apron is not None:
+        out["legs"] = person.legs_kind
+        out["length"] = "LONG" if person.hem else "SHORT"
     return out
 
 
-def change(looks, what, step):
+def change(person, what, step):
     """Moves one choice forward or back."""
     def turn(options, now):
         return options[(options.index(now) + step) % len(options)]
-    now = choices(looks)
+    if what not in choices(person):
+        return
+    seen = person.seen_as
     if what == "sex":
-        looks.woman = not looks.woman
-        if looks.woman:
-            looks.beard = looks.moustache = 0
-        looks.hair_style = hair_style(looks)
-    elif what == "hair":
-        looks.hair_style = turn(STYLES[looks.woman], now["hair"])
-    elif what == "legs":
-        body.choose_legs(looks, turn(body.LEGS, now["legs"]))
-    elif what == "length":
-        looks.hem = 0.0 if now["length"] == "LONG" else looks.measured["hem"] or 0.95
+        person.woman = person.head.woman = not person.woman
+        person.head.make_faces()
     elif what == "glasses":
-        new = turn(["NONE", "GLASSES", "SHADES"], now["glasses"])
-        looks.glasses, looks.shades = new != "NONE", new == "SHADES"
-    elif what == "beard" and not looks.woman:
-        looks.beard = looks.moustache = ["NONE", "STUBBLE", "BEARD"].index(turn(["NONE", "STUBBLE", "BEARD"], now["beard"]))
-    elif what == "skin":
-        looks.skin = float(np.clip(now["skin"] - 1 + step, 0, len(colour.SKIN) - 1))
-    elif what in ("top", "bottom"):
-        cloth = getattr(looks, what + "_cloth")
-        if not hasattr(cloth, "from_photo"):
-            cloth.from_photo = cloth.colours.copy()
-        new = turn(["PHOTO", *COLOURS], now[what])
-        setattr(looks, what + "_name", new)
-        cloth.colours = cloth.from_photo.copy()
-        if new != "PHOTO":
-            L, C, h = COLOURS[new]
-            main = np.array([L, C * np.cos(h), C * np.sin(h)])
-            # A pattern keeps its light and dark, in the new colour.
-            for k in range(len(cloth.colours)):
-                away = cloth.from_photo[k] - cloth.from_photo[0]
-                cloth.colours[k] = main + (away[0], away[1] * 0.3, away[2] * 0.3)
-                cloth.colours[k][0] = np.clip(cloth.colours[k][0], 0.18, 0.96)
+        person.head.wears = turn(["NONE", "GLASSES", "SHADES"], person.head.wears)
+        person.head.make_faces()
+    elif what == "light":
+        person.light = (person.light + LIGHT + step) % (2 * LIGHT + 1) - LIGHT
+        person.palette = None
+    elif what == "feet":
+        person.feet = turn(FEET, person.feet)
+    elif what == "legs":
+        two = seen["legs"] if seen["legs"] in ("TROUSERS", "SHORTS") else "TROUSERS"
+        person.legs_kind = turn([two, "SKIRT", "LONG SKIRT"], person.legs_kind)
+        if person.legs_kind == seen["legs"]:
+            person.skirt, person.hem = seen["skirt"], seen["hem"]
+        else:
+            person.skirt = {"SKIRT": 0.95, "LONG SKIRT": 1.80}.get(person.legs_kind, 0.0)
+    elif what == "length":
+        person.hem = 0.0 if person.hem else seen["hem"] or 0.95
 
 
 if __name__ == "__main__":

@@ -20,8 +20,7 @@ sys.path[:0] = [str(ROOT / "pipeline"), str(ROOT / "backend"), str(Path(__file__
 
 import allow_phones  # noqa: E402
 import server  # noqa: E402
-from avatar import body, colour, head, make, photo  # noqa: E402
-from avatar.looks import STYLES  # noqa: E402
+from avatar import anime, body, colour, make, photo  # noqa: E402
 from drawn_person import PEOPLE, WOMEN, person  # noqa: E402
 
 MANNEQUIN = json.loads((ROOT / "game/art/mannequin/frames.json").read_text())["frames"]
@@ -76,7 +75,6 @@ class Looking(unittest.TestCase):
     def test_women(self):
         for name in WOMEN:
             self.assertEqual((self.looks[name].beard, self.looks[name].moustache), (0, 0), name)
-            self.assertNotIn("beard", make.choices(self.looks[name]))
         self.assertIn(self.looks["long hair, kameez"].hair_style, ("LONG", "SHOULDER"))
         self.assertEqual(self.looks["scarf"].hair_style, "SCARF")
         self.assertEqual(self.looks["stripes, blond"].hair_style, "PONYTAIL", "no hair beside the neck: it is tied")
@@ -122,7 +120,7 @@ class Drawing(unittest.TestCase):
         cls.made = {}
         for i, (name, what) in enumerate(PEOPLE.items()):
             folder = Path(cls.temp.name) / str(i)
-            looks = body.measure(person(**what), name in WOMEN)
+            looks = make.cut(person(**what), name in WOMEN)
             make.draw_frames(looks, folder, None if i == 0 else SOME)
             make.draw_portraits(looks, folder)
             data = json.loads((folder / "frames.json").read_text())
@@ -143,7 +141,7 @@ class Drawing(unittest.TestCase):
                 front = mine["offset"][0] + mine["rect"][2] - his["offset"][0] - his["rect"][2]
                 bottom = mine["offset"][1] + mine["rect"][3] - his["offset"][1] - his["rect"][3]
                 top = mine["offset"][1] - his["offset"][1]
-                loose = looks.hair_long or looks.hem or looks.skirt or looks.covered or looks.woman
+                loose = looks.hem or looks.skirt or looks.woman
                 self.assertLessEqual(abs(front), 24 if loose else 14, f"{name} {frame}: reach")
                 self.assertLessEqual(abs(bottom), 14 if loose else 9, f"{name} {frame}: ground")
                 self.assertLessEqual(abs(top), 26, f"{name} {frame}: height")
@@ -165,8 +163,68 @@ class Drawing(unittest.TestCase):
             return (sheet[y:y + h, x:x + w, 3] > 0).sum()
         self.assertGreater(pixels("t-shirt, shorts, broad"), pixels("shirt and jeans"))
 
+    def test_true_colours(self):
+        """Skin and clothes keep the colours of the photo. They may be lighter and stronger."""
+        wanted = {name: [what.get("top", (60, 60, 200)), what.get("bottom", (120, 70, 40)), what.get("skin", (110, 150, 200))] for name, what in PEOPLE.items()}
+        for name, (sheet, frames, _, _) in self.made.items():
+            x, y, w, h = frames["idle_0"]["rect"]
+            there = sheet[y:y + h, x:x + w]
+            seen = colour.to_lab(there[there[..., 3] > 0][:, :3])
+            for bgr in wanted[name]:
+                far = np.linalg.norm((seen - colour.to_lab(np.array(bgr, float))) * (0.35, 1, 1), axis=1)
+                self.assertGreater((far < 0.065).mean(), 0.02, f"{name}: {bgr}")
+
+    def test_it_is_the_same_face(self):
+        """The face in the menu picture, next to the face on the photo."""
+        there = person()
+        someone = make.cut(there)
+        with tempfile.TemporaryDirectory() as folder:
+            make.draw_portraits(someone, folder)
+            mine = cv2.imread(str(Path(folder) / "portrait.png"))
+        eyes, mouth = there.face[[33, 263], :2], there.face[17, 1]          # from the brows to the lips
+        crop = there.image[int(eyes[:, 1].min() - 30):int(mouth + 8), int(eyes[:, 0].min() - 8):int(eyes[:, 0].max() + 8)]
+        best = 0
+        for size in range(32, 56, 2):
+            small = cv2.resize(crop, (size, int(size * crop.shape[0] / crop.shape[1])), interpolation=cv2.INTER_AREA)
+            best = max(best, cv2.matchTemplate(mine, small, cv2.TM_CCOEFF_NORMED).max())
+        self.assertGreater(best, 0.50, "a drawing with bigger eyes, but of the same face")
+
+    def test_the_drawing_lies_on_the_photo(self):
+        """The models draw a few pixels beside it. That has to be put right."""
+        there = person(stripes=(235, 235, 240))
+        grey = lambda im: cv2.Laplacian(cv2.GaussianBlur(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY).astype(np.float32), (0, 0), 2), cv2.CV_32F)
+        part = there.image[200:712, 124:636]
+        for paint in (0, 1):
+            (x, y), _ = cv2.phaseCorrelate(grey(part), grey(anime.draw(part, paint)), cv2.createHanningWindow((512, 512), cv2.CV_32F))
+            self.assertLess(max(abs(x), abs(y)), 1.2, paint)
+
+    def test_bad_light_gives_good_colours(self):
+        """However bad the camera was, the skin is warm and light enough, and the shirt keeps its colour."""
+        good = person()
+        for kind in ("good", "hazy", "dark", "yellow"):
+            raw = good.image if kind == "good" else bad_light(good.image, kind)
+            fixed = photo.repair(raw, good.mask, good.face)
+            bad = photo.Photo(fixed, good.mask, good.points, good.seen, good.face, raw)
+            light = anime.Light(bad)
+            level, strong, hue = colour.lch(colour.to_lab(light.one(bad.skin)))
+            self.assertTrue(0.60 < level < 0.90 and 0.06 < strong < 0.13 and 0.75 < hue < 1.15, (kind, level, strong, hue))
+            shirt = colour.to_lab(np.median(light.colours(light.better(bad.natural), light.better(bad.natural))[380:480, 340:420].reshape(-1, 3), axis=0))
+            self.assertGreater(shirt[1], 0.12, f"{kind}: still a red shirt")
+            self.assertGreater(shirt[1], abs(shirt[2]) * 1.2, kind)
+
+    def test_glasses_can_be_corrected(self):
+        someone = make.cut(person())
+        faces = []
+        for _ in range(3):
+            faces.append((someone.head.wears, someone.head.faces["calm"].copy()))
+            make.change(someone, "glasses", 1)
+        self.assertEqual([kind for kind, _ in faces], ["NONE", "GLASSES", "SHADES"])
+        for (_, a), (_, b) in ((faces[0], faces[1]), (faces[1], faces[2])):
+            self.assertGreater(np.abs(a.astype(int) - b).max(), 60)
+        self.assertTrue((someone.head.faces["calm"] == faces[0][1]).all(), "and back again")
+
     def test_changes_by_the_player(self):
-        looks = body.measure(person())
+        looks = make.cut(person())
         before = make.choices(looks)
         self.assertEqual(set(before), set(server.CHANGES))
         for what in server.CHANGES:
@@ -175,43 +233,30 @@ class Drawing(unittest.TestCase):
             make.change(looks, what, -1)
             self.assertEqual(make.choices(looks), before, what)
 
-    def test_no_shade_on_a_womans_jaw(self):
-        """It looks like a beard."""
-        from avatar.head import SHADE
-        from avatar.puppet import Puppet
-        for woman, most in ((True, 0.10), (False, 1.0)):
-            for skin in ((58, 82, 128), (125, 165, 215)):
-                looks = body.measure(person(skin=skin), woman)
-                looks.beard = looks.moustache = 0
-                puppet, seen = Puppet(looks), {}
-                real = head.finish
-
-                def spy(canvas, looks_, ramps, pen, face, flat, mood, unit, everything, skin_mask):
-                    seen["dark"] = [(canvas.tone[canvas.fill(pen.put(flat[at] + np.array([[-.03, -.03], [.03, -.03], [.03, .02], [-.03, .02]]))) & skin_mask] <= SHADE).mean()
-                                    for at in (136, 149, 148)]
-                    return real(canvas, looks_, ramps, pen, face, flat, mood, unit, everything, skin_mask)
-                head.finish = spy
-                try:
-                    puppet.draw(make.poses()["idle_0"], "calm")
-                finally:
-                    head.finish = real
-                self.assertLessEqual(max(seen["dark"]), most, (woman, skin))
-                if not woman:
-                    self.assertGreater(max(seen["dark"]), 0.5, "men keep theirs")
-
     def test_every_choice_can_be_drawn(self):
         for woman in (False, True):
-            for bald in (False, True):
-                looks = body.measure(person(bald=bald), woman)
-                pictures = set()
-                for what in ("hair", "legs", "length"):
-                    for _ in range({"hair": len(STYLES[woman]), "legs": 4, "length": 2}[what]):
-                        make.change(looks, what, 1)
-                        for frame in ("idle_0", "lying", "hurt_1"):
-                            image, _ = make.draw_some(looks, [frame])[frame]
-                            self.assertGreater((image[..., 3] > 0).sum(), 5000)
-                            pictures.add(image.tobytes())
-                self.assertGreater(len(pictures), 20)
+            someone = make.cut(person(bald=woman), woman)
+            pictures = set()
+            for what, steps in (("legs", 3), ("length", 2), ("feet", 3), ("light", 7)):
+                for _ in range(steps):
+                    make.change(someone, what, 1)
+                    make.choose_colours(someone)
+                    for frame in ("idle_0", "lying", "kick_2") if what != "light" else ("idle_0",):
+                        image, _ = make.draw_some(someone, [frame])[frame]
+                        self.assertGreater((image[..., 3] > 0).sum(), 5000)
+                        pictures.add(image.tobytes())
+            self.assertGreater(len(pictures), 20)
+
+    def test_half_a_photo_still_works(self):
+        """Hidden legs or arms are filled in, and the player is told."""
+        there = person()
+        there.seen |= {k: 0.0 for k in there.seen if k[2:] in ("knee", "ankle", "wrist", "elbow", "toe", "heel", "index")}
+        someone = make.cut(there)
+        self.assertEqual(set(someone.guessed), {"ARMS", "LEGS"})
+        self.assertNotIn("legs", make.choices(someone))
+        make.change(someone, "legs", 1)
+        make.choose_colours(someone)
+        self.assertGreater((make.draw_some(someone, ["win_0"])["win_0"][0][..., 3] > 0).sum(), 5000)
 
     def test_all_colours_can_be_shown(self):
         for L in np.linspace(0.1, 0.98, 8):
@@ -249,7 +294,7 @@ class Helpers(unittest.TestCase):
         """Several processes give exactly the same fighter as one."""
         from concurrent.futures import ProcessPoolExecutor
         import multiprocessing
-        looks = body.measure(person())
+        looks = make.cut(person())
         with tempfile.TemporaryDirectory() as temp, ProcessPoolExecutor(2, mp_context=multiprocessing.get_context("spawn")) as pool:
             shares = []
             make.draw_frames(looks, Path(temp) / "one", SOME)
@@ -387,7 +432,7 @@ class PhotoServer(unittest.TestCase):
         self.assertEqual((self.ask("GET", first)[0], self.ask("GET", second)[0]), (200, 200))
         real = make.look_at
         asked = []
-        make.look_at = lambda source, woman: asked.append(woman) or body.measure(person(), woman)
+        make.look_at = lambda source, woman: asked.append(woman) or make.cut(person(), woman)
         try:
             self.assertTrue(json.loads(self.ask("POST", second + "/photo?name=mim", b"photo")[1])["ok"])
         finally:
@@ -430,7 +475,7 @@ class PhotoServer(unittest.TestCase):
     def test_from_photo_to_fighter(self):
         page = self.start()
         session, real = self.studio.sessions[0], make.look_at
-        make.look_at = lambda source, woman: body.measure(person(), woman)     # no real photo in here
+        make.look_at = lambda source, woman: make.cut(person(), woman)         # no real photo in here
         try:
             self.assertTrue(json.loads(self.ask("POST", page + "/photo?name=rafi", b"photo")[1])["ok"])
         finally:
@@ -438,8 +483,8 @@ class PhotoServer(unittest.TestCase):
         state = self.state()
         self.assertEqual((state["stage"], state["name"], state["version"]), ("look", "RAFI", 1))
         self.assertTrue((Path(state["folder"]) / "portrait.png").exists())
-        changed = json.loads(self.ask("POST", "/game/change?what=glasses&step=1", "{}", "secret")[1])
-        self.assertEqual((changed["choices"]["glasses"], changed["version"]), ("GLASSES", 2))
+        changed = json.loads(self.ask("POST", "/game/change?what=feet&step=1", "{}", "secret")[1])
+        self.assertEqual((changed["choices"]["feet"], changed["version"]), ("SANDALS", 2))
         self.assertFalse(Path(state["folder"]).exists(), "the old preview is gone")
         self.assertTrue(json.loads(self.ask("POST", "/game/finish", json.dumps({"name": "  <b>rafi!  99999999"}), "secret")[1])["ok"])
         for _ in range(900):
@@ -450,7 +495,7 @@ class PhotoServer(unittest.TestCase):
         self.assertEqual((state["stage"], state["name"]), ("ready", "BRAFI 9999"))
         self.assertEqual({p.name for p in Path(state["folder"]).iterdir()}, {"body.png", "face.png", "frames.json", "info.json", "portrait.png"})
         self.assertEqual([p.name for p in Path(self.temp.name).iterdir()], [session.token])
-        self.assertFalse(any(isinstance(v, (bytes, photo.Photo)) for v in vars(session.looks).values()), "no photo is kept")
+        self.assertIsNone(session.looks, "nothing of the photo is kept")
         self.assertNotIn("folder", json.loads(self.ask("GET", page + "/state")[1]))
 
 

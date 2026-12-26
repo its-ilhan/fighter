@@ -60,7 +60,7 @@ static func name_of(id: String) -> String:
 
 ## True for fighters from before they were drawn: cut out of two photos.
 static func is_old(id: String) -> bool:
-	return id != "" and int(_info(id).get("version", 1)) < 2
+	return id != "" and int(_info(id).get("version", 1)) < 4
 
 
 static func _info(id: String) -> Dictionary:
@@ -175,7 +175,7 @@ static func unpack(bytes: PackedByteArray, fighter_name: String) -> String:
 		FileAccess.open("%s/%s.webp" % [_folder(id), picture], FileAccess.WRITE).store_buffer(parts[i + 1])
 	FileAccess.open(_folder(id) + "/frames.json", FileAccess.WRITE).store_string(JSON.stringify(frames))
 	FileAccess.open(_folder(id) + "/info.json", FileAccess.WRITE).store_string(JSON.stringify({
-		"name": clean_name(fighter_name) if clean_name(fighter_name).strip_edges() != "" else "FIGHTER", "made": 0, "version": 2}))
+		"name": clean_name(fighter_name) if clean_name(fighter_name).strip_edges() != "" else "FIGHTER", "made": 0, "version": 4}))
 	return id
 
 

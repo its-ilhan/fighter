@@ -42,9 +42,23 @@ class Photo:
         self.face = face        # 468 points of the face: x, y and depth, in pixels
         # How light the skin is, and how sure that is. Repairing the light would hide it.
         self.skin_level = skin_level(image if raw is None else raw, mask, face)
+        self.natural = image if raw is None else natural(raw, image, mask, face, self.skin_level[0])
+        self.fine = self.coarse = None
+        self.skin = np.median(np.concatenate([self.natural[max(0, int(p[1]) - 3):int(p[1]) + 4, max(0, int(p[0]) - 3):int(p[0]) + 4].reshape(-1, 3) for p in face[CHEEKS]]), axis=0)
 
     def __getitem__(self, name):
         return self.points[name]
+
+    def close(self, x, y):
+        """Colours at some places. Phone photos have much finer details than the working copy,
+        and the face needs them."""
+        out = cv2.remap(self.natural, x, y, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
+        if self.fine is None:
+            return out
+        k = self.fine.shape[0] / self.natural.shape[0]
+        sharp = cv2.remap(self.fine, (x + 0.5) * k - 0.5, (y + 0.5) * k - 0.5, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE).astype(np.float32) + 6
+        rough = cv2.remap(self.coarse, x, y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE).astype(np.float32) + 6
+        return out * np.clip(sharp / rough, 0.5, 1.8)
 
 
 def open_image(source):
@@ -98,7 +112,7 @@ def white_balance(face, mask):
         if len(small) < 400:
             return np.ones(3)
         level = small.mean(axis=1)
-        bright = small[(level > np.percentile(level, 78)) & (level < np.percentile(level, 99))]
+        bright = small[(level >= np.percentile(level, 78)) & (level <= np.percentile(level, 99))]
         wall = np.median(bright, axis=0)
         spots = np.concatenate([x[max(0, int(p[1]) - 3):int(p[1]) + 4, max(0, int(p[0]) - 3):int(p[0]) + 4].reshape(-1, 3) for p in face[CHEEKS]])
         spots = spots[spots.mean(axis=1) >= np.percentile(spots.mean(axis=1), 45)]
@@ -135,6 +149,49 @@ def repair(image, mask, face):
         gamma = np.clip(np.log(74 / 255) / np.log(max(middle, 4) / 255), 0.55, 1.0)
         image = (255 * (image / 255.0) ** gamma).astype(np.uint8)
     return image
+
+
+def natural(image, fixed, mask, face, skin):
+    """The colours the avatar is drawn with. A good photo stays as it is; only a dark,
+    hazy or tinted one is mixed with its repaired copy, as far as it needs that."""
+    person = mask > 0.9
+    if person.sum() < 2000:
+        return fixed
+    x = image.astype(np.float32)
+    haze = np.percentile(x[person], 1.0, axis=0).mean()
+    level = np.percentile(x[::4, ::4].reshape(-1, 3).mean(axis=1), 97)
+    spots = lambda im: np.median(np.concatenate([im[max(0, int(p[1]) - 3):int(p[1]) + 4, max(0, int(p[0]) - 3):int(p[0]) + 4].reshape(-1, 3) for p in face[CHEEKS]]), axis=0)
+    before, after = colour.to_lab(spots(image)), colour.to_lab(spots(fixed))
+    tint = np.linalg.norm((before - after)[1:])
+    need = max(np.interp(haze, [22, 55], [0, 1]), np.interp(level, [110, 165], [1, 0]), np.interp(tint, [0.030, 0.065], [0, 1]))
+    # The face itself must not be too dark to see.
+    need = max(need, np.interp(before[0], [0.36, 0.48], [1, 0]) * (after[0] > before[0]))
+    clean = cv2.bilateralFilter(image, 7, 22, 5)
+    if need <= 0:
+        return clean
+    # Bad light: black has to become black again, white white, and grain has to go. The
+    # colour of the light is what the repaired copy found out.
+    calm = cv2.GaussianBlur(cv2.bilateralFilter(image, 9, 40, 7), (0, 0), 0.8).astype(np.float32)
+    low = np.percentile(cv2.GaussianBlur(calm, (0, 0), 2.5)[person], 2.5, axis=0)
+    y = np.maximum(calm - np.maximum(low - 9, 0), 0)
+    a, b = spots(y), spots(fixed).astype(np.float32)
+    # As light as this skin is next to the brightest thing in the photo.
+    levels = np.linspace(0.45, 1.25, 33)
+    light = colour.to_lab(np.clip(b[None] * levels[:, None], 0, 255))[:, 0]
+    y = y * (b / np.maximum(a, 1.0)) * levels[np.abs(light - np.clip(skin, 0.42, 0.86)).argmin()]
+    # Bright spots get calmer instead of white: the colour stays.
+    top = y.max(axis=2, keepdims=True)
+    y = y * np.where(top > 190, 190 + 60 * (1 - np.exp(-(top - 190) / 60)), top) / np.maximum(top, 1)
+    y = np.clip(y, 0, 255).astype(np.uint8)
+    # Grain in dark cloth is mostly coloured, so only the colours are smoothed a lot.
+    ycc = cv2.cvtColor(y, cv2.COLOR_BGR2YCrCb)
+    small = cv2.resize(ycc[..., 1:], None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA)
+    small = np.dstack([cv2.medianBlur(small[..., k].copy(), 5) for k in (0, 1)])
+    small = cv2.resize(small, (ycc.shape[1], ycc.shape[0]), interpolation=cv2.INTER_LINEAR)
+    strong = np.clip((np.abs(ycc[..., 1:].astype(np.float32) - small).max(axis=2, keepdims=True) - 26) / 20, 0, 1)      # a real pattern stays
+    ycc[..., 1:] = (small * (1 - strong) + ycc[..., 1:] * strong).astype(np.uint8)
+    y = cv2.cvtColor(ycc, cv2.COLOR_YCrCb2BGR).astype(np.float32)
+    return np.clip(clean * (1 - need) + y * need, 0, 255).astype(np.uint8)
 
 
 _session = None
@@ -370,4 +427,10 @@ def read(source):
         raise PhotoProblem("Your head is cut off. Leave some space above it.")
     fixed = repair(image, mask, face)
     better = find_face(fixed, points)
-    return Photo(fixed, mask, points, seen, better if better is not None else face, image)
+    photo = Photo(fixed, mask, points, seen, better if better is not None else face, image)
+    if scale < 0.75:
+        fine = whole[box[1]:box[3], box[0]:box[2]]
+        photo.fine = cv2.resize(fine, None, fx=min(1, 2 * scale), fy=min(1, 2 * scale), interpolation=cv2.INTER_AREA) if scale < 0.5 else fine.copy()
+        photo.fine = cv2.bilateralFilter(photo.fine, 5, 18, 3)
+        photo.coarse = cv2.resize(photo.fine, (image.shape[1], image.shape[0]), interpolation=cv2.INTER_AREA)
+    return photo

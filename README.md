@@ -23,16 +23,17 @@ Once per computer: double-click `setup_avatars.bat`. It downloads about 290 MB i
 Then, in the game, choose **2 Players**, **Vs Computer** or **Training**. The screen
 splits in two, one half for each side, and both players can do this at the same time:
 
-1. **Take my photo**, then **Male** or **Female**: the face, hair and build are drawn
-   differently.
+1. **Take my photo**, then **Male** or **Female**: it changes the shoulders and hands, and
+   how long shirts, dresses and skirts are recognised.
 2. Use the laptop's camera, a phone, or a photo on this computer. Face the camera, from
    head to shoes. With the laptop's camera you can stand anywhere: the picture follows
    you and says when something is missing. The outline is only an example. The light
    doesn't have to be good. Two people in front of one camera each get their own picture,
-   and one press starts the timer for both.
-3. After a few seconds the game asks "Is this you?". Male or female, hair, glasses, beard,
-   skin tone, a short or long shirt, trousers, shorts or a skirt, and all colours can be
-   changed there.
+   and one press starts the timer for both. Let your arms hang down and keep your feet a
+   little apart: then every sleeve and trouser leg can be seen.
+3. After about ten seconds the game asks "Is this you?". Face, hair and clothes come from
+   the photo. Brightness, glasses, a short or long shirt, trousers or a skirt, and shoes,
+   sandals or bare feet can be corrected.
 4. **Save and play** also keeps the avatar for later. **Play, don't save** forgets it when
    the game closes.
 
@@ -54,21 +55,29 @@ doesn't open:
 is never saved or sent anywhere else. Finished fighters are in
 `%APPDATA%\Godot\app_userdata\Fighter\avatars`. Ask people before you photograph them.
 
-**How it works.** Nothing from the photo is copied into the game. The photo is only
-measured, and the fighter is drawn fresh. No key, no payment, no internet.
+**How it works.** Photo, then anime character, then pixels. The person is cut out of the
+photo and put in good light. Two small AI models draw them as an anime character, and the
+colours of the photo go back on top. The face gets bigger eyes, and eyes, brows, mouth and
+glasses are drawn for every expression. Then head, arms, legs and body become pieces that
+are bent into all 72 stances, and are turned into pixels with 40 colours. Fists and shoes are
+drawn, in the real colours, because a photo shows open hands and feet from the front. All of
+this runs on this computer: no key, no payment, no internet. A fighter still shows who
+somebody is: treat it like a photo of that person.
 
 | File in `pipeline/avatar` | What it does |
 | --- | --- |
 | `photo.py` | Repairs the light, cuts the person out (U2-Net), finds the joints and the face (MediaPipe) |
-| `looks.py` | Measures the head: face, hair, scarf, glasses, beard, skin |
-| `body.py` | Measures the clothes: lengths, colours, stripes and checks, shoes, build |
-| `colour.py` | Turns dull colours into strong ones, and makes the light and dark tones |
-| `ink.py` | Drawing tools: shapes, light, folds, outlines |
-| `head.py`, `puppet.py` | Draw the head with its moods, and the body in every stance |
-| `sprite.py`, `make.py` | Shrink it to pixels, and put everything in one folder |
+| `looks.py`, `body.py` | Find out what is hair or a scarf, and how long shirts, skirts and sleeves are |
+| `anime.py`, `anime_models` | Draws the photo again as an anime character, in good light |
+| `pieces.py` | Cuts the body, arms and legs out of that drawing |
+| `face.py` | The head: bigger eyes, all expressions, glasses, and turning it a little |
+| `real.py` | Bends all pieces into a stance, with long shirts, skirts, fists and shoes |
+| `stage.py` | Drawing tools: bent pieces of a photo, light, shadow, outlines |
+| `pixel.py`, `make.py` | Turn it into pixels, and put everything in one folder |
 
-Good places to change the style: `FACE` in `puppet.py` (size of the head), `vivid` in
-`colour.py` (how strong the colours are), `MOODS` in `make.py` (which face goes with
+Good places to change the style: `FACE` in `real.py` (size of the head), `character` in
+`face.py` (how big the eyes are), `colours` in `anime.py` (how strong the colours are), `EDGE`
+in `pixel.py` (the light line around a fighter), `MOODS` in `make.py` (which face goes with
 which move). To try one photo without the game, from the `pipeline` folder:
 
     .venv\Scripts\python.exe -m avatar.make photo.jpg output/me
@@ -80,7 +89,7 @@ which move). To try one photo without the game, from the `pipeline` folder:
 - **Play a friend** shows a code of four letters. Your friend chooses **Type a code**.
 - **Quick match** finds anybody who is online. It needs Epic, see below.
 
-Both of you choose a location, and one of the two is picked. The game sends your drawn
+Both of you choose a location, and one of the two is picked. The game sends your pixel
 fighter, its name and the keys you press. Never the photo.
 
 **On the same Wi-Fi** this works without any account. If your friend's game doesn't find
@@ -113,7 +122,7 @@ number under the clock is the delay in milliseconds: under 100 feels like one co
 ## Make the game to share
 
 Double-click `make_game.bat`. The first time it downloads about 250 MB. After a few minutes
-the game is in `builds/Fighter-1.0-windows.zip`: unzip it anywhere and open `Fighter.exe`.
+the game is in `builds/Fighter-1.2-windows.zip`: unzip it anywhere and open `Fighter.exe`.
 Godot, Python and this project are not needed there. If it can't find Godot, drag the Godot
 program onto `make_game.bat`.
 
@@ -234,7 +243,7 @@ Everything is made by scripts, so it can be made again after a change:
 | `stages/build.py` | What is in each location, where it moves, its name and music |
 | `stages/rooftop.py`, `launch.py`, `street.py` | The painted layers |
 | `stages/props.py` | Everything that moves: kites, boats, rickshaws, sparks, the pot |
-| `stages/people.py` | The onlookers. They are invented, no photo is used |
+| `stages/people.py`, `stages/drawn` | The onlookers. They are invented, no photo is used |
 | `make_sounds.py`, `make_music.py` | Effects and four original loops. The music needs ffmpeg |
 
 `python tools/stages/look.py rooftop 0 look.png`, run from `tools/stages`, shows one
@@ -251,7 +260,7 @@ It should end with `0 failed`. `res://tests/online_tests.gd` plays online fights
 connections, and takes a minute. To play the computer levels against each other,
 use `res://tests/cpu_matches.gd` instead.
 
-For the avatar maker and the photo server, from the main folder (about a minute):
+For the avatar maker and the photo server, from the main folder (about three minutes):
 
     pipeline\.venv\Scripts\python.exe -m unittest discover -s pipeline/tests
 

@@ -42,7 +42,7 @@ def try_it():
     sys.path[:0] = [str(HERE), str(HERE / "tests")]
     try:
         import numpy as np
-        from avatar import body, make, photo
+        from avatar import make, photo
         from drawn_person import person
         import imageio_ffmpeg
         imageio_ffmpeg.get_ffmpeg_exe()     # makes the knockout videos
@@ -54,8 +54,7 @@ def try_it():
                  "https://aka.ms/vs/17/release/vc_redist.x64.exe")
     started = time.time()
     with tempfile.TemporaryDirectory() as folder:
-        looks = body.measure(person())
-        make.finish(looks, folder)
+        make.finish(make.cut(person()), folder)
     print(f"It works. One fighter takes about {time.time() - started + 4:.0f} seconds on this computer.")
 
 

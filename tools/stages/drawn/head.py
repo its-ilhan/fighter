@@ -3,9 +3,10 @@ expression. Everything is drawn fresh with clean shapes, nothing is copied."""
 import cv2
 import numpy as np
 
-from . import colour
+from avatar import colour
+from avatar.looks import ANGLES, BROW, EYE, LIPS, SKULL
+
 from .ink import BASE, DEEP, LIT, SHADE, SHINE, spline, tones
-from .looks import ANGLES, BROW, EYE, LIPS, SKULL
 
 JAW_NEAR = [132, 58, 172, 136, 150, 149, 176, 148, 152]
 JAW_FAR = [152, 377, 400, 378, 379, 365, 397, 288, 361, 323, 454, 356]
