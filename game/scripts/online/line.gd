@@ -7,7 +7,7 @@ signal received(bytes: PackedByteArray)
 signal closed                              # the other player is gone
 signal failed(why: String)                 # couldn't connect. "" when there simply is nobody
 
-const VERSION := "1.2"        # both players need the same one. Change it with every release
+const VERSION := "1.3"        # both players need the same one. Change it with every release
 
 var hosting := false          # true for the one who waited, false for the one who joined
 

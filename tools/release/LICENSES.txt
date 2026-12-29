@@ -40,8 +40,9 @@ in avatar_maker/python/LICENSE.txt or avatar_maker/python/Lib/site-packages/<nam
   segno (the QR code)        BSD License
   silueta.onnx (cuts the person out)  U2-Net, Apache License 2.0, Xuebin Qin and others;
                              smaller version from the rembg project, MIT License
-  anime_lines.onnx and anime_paint.onnx (draw the anime character)  AnimeGANv2 for PyTorch,
-                             MIT License, (c) 2021 Bryan Lee. Changed to another file format
+  parts.onnx (finds skin, cloth and hair)  Skin-Clothes-Hair-Segmentation-using-SMP,
+                             MIT License, (c) 2021 KazuhitoTakahashi. Stored in smaller numbers
+  glasses.onnx               Made for this game
   FFmpeg (makes the videos)  GNU General Public License, version 3. A separate program that
                              the package imageio-ffmpeg brings. Its source code:
                              https://ffmpeg.org/download.html and https://www.gyan.dev/ffmpeg/builds

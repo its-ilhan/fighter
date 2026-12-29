@@ -3,10 +3,9 @@ expression. Everything is drawn fresh with clean shapes, nothing is copied."""
 import cv2
 import numpy as np
 
-from avatar import colour
-from avatar.looks import ANGLES, BROW, EYE, LIPS, SKULL
-
+from . import colour
 from .ink import BASE, DEEP, LIT, SHADE, SHINE, spline, tones
+from .looks import ANGLES, BROW, EYE, LIPS, SKULL
 
 JAW_NEAR = [132, 58, 172, 136, 150, 149, 176, 148, 152]
 JAW_FAR = [152, 377, 400, 378, 379, 365, 397, 288, 361, 323, 454, 356]
@@ -110,7 +109,7 @@ def draw_head(canvas, looks, ramps, at, up, size, yaw, mood="calm", unit=6.0, ba
         ear = pen.flat([[-0.545, 0.02, -0.10]])[0]
         nape = [[ear[0] + 0.05, 0.10], [ear[0] + 0.02, 0.34], [ear[0] - 0.10, 0.43], [back[0] * 0.55 + (ear[0] - 0.1) * 0.45, 0.36],
                 [back[0] * 0.9 + ear[0] * 0.1, (back[1] + 0.36) * 0.52]]
-        if style in ("PONYTAIL", "BUN"):
+        if style in ("PONYTAIL", "BUN", "TIED"):
             # Combed back and up: the neck is free.
             nape = [[ear[0] + 0.06, 0.06], [ear[0] - 0.02, 0.20], [back[0] * 0.45 + ear[0] * 0.55, 0.16], [back[0] * 0.88 + ear[0] * 0.12, (back[1] - 0.05) * 0.5]]
         outline = np.vstack([over, [[edge[np.abs(edge[:, 1] + 0.12).argmin(), 0] - 0.05, -0.10]], nape])
@@ -194,7 +193,40 @@ def draw_head(canvas, looks, ramps, at, up, size, yaw, mood="calm", unit=6.0, ba
         spot = tie_spot(looks, pen)
         band = canvas.stroke(pen.put([spot + (0.045, -0.115), spot + (0.0, 0.0), spot + (0.02, 0.115)]), unit * 2.0, taper=False)
         canvas.paint(band & (hair_mask | back_hair), ramps["band"], BASE)
+    if looks.cap is not None and style != "SCARF":
+        everything |= draw_cap(canvas, looks, ramps, pen, far_edge[:, 0].max(), unit)
     return finish(canvas, looks, ramps, pen, face, flat, mood, unit, everything | back_hair, skin_mask)
+
+
+def draw_cap(canvas, looks, ramps, pen, far, unit):
+    """A cap: a round crown over the hair and a visor above the eyes."""
+    shape = skull_outline(looks, pen)
+    middle = SKULL["z"] * pen.s
+    edge = max(looks.hairline[len(looks.hairline) // 2, 1], -0.42) + 0.02          # where it sits on the forehead
+    size = np.hypot(shape[:, 0] - middle, shape[:, 1] - SKULL["y"])
+    angle = np.arctan2(shape[:, 0] - middle, SKULL["y"] - shape[:, 1])
+    order = np.argsort(angle)
+    calm = np.clip(np.median(size[np.abs(angle) < 1.2]) / np.hypot(SKULL["wide"], SKULL["tall"]) * 1.41, 1.04, 1.16)
+    wide = np.hypot(SKULL["wide"] * pen.c, SKULL["deep"] * pen.s) * calm
+    a = np.linspace(np.radians(-97), np.radians(86), 16)
+    dome = np.stack([middle + np.sin(a) * wide, SKULL["y"] - np.cos(a) * SKULL["tall"] * calm - 0.03], axis=1)
+    front = min(dome[-1, 0], far + 0.05)
+    dome[:, 0] = np.where(dome[:, 0] > 0, np.minimum(dome[:, 0], front), dome[:, 0])
+    back = dome[0]
+    outline = np.vstack([dome, [[front, edge], [middle + 0.10, edge + 0.05], [back[0] * 0.75, edge + 0.10], [back[0] + 0.01, edge + 0.10]]])
+    crown = canvas.fill(spline(pen.put(outline), steps=5))
+    visor = canvas.fill(spline(pen.put([[front - 0.52, edge - 0.02], [front - 0.12, edge - 0.09], [front + 0.20, edge - 0.03], [front + 0.33, edge + 0.045], [front + 0.22, edge + 0.075],
+                                        [front - 0.10, edge + 0.05], [front - 0.46, edge + 0.07]]), steps=5))
+    ramp = ramps["cap"]
+    canvas.outline(crown | visor, unit)
+    canvas.paint(crown, ramp, tones(canvas.light(crown, pen.size * 0.42), (0.10, 0.44, 0.93, 0.99)))
+    for x in (-0.16, 0.20):                                  # seams
+        seam = canvas.stroke(pen.put(spline([[middle + x * 0.4, SKULL["y"] - SKULL["tall"] * calm], [middle + x * 1.5, SKULL["y"] - 0.36], [middle + x * 1.9, edge + 0.02]], closed=False)), unit * 0.55) & crown
+        canvas.paint(seam, ramp, SHADE)
+    canvas.outline(visor, unit * 0.7, ~crown)
+    canvas.paint(visor, ramp, SHADE)
+    canvas.paint(canvas.stroke(pen.put(spline([[front - 0.40, edge - 0.005], [front - 0.05, edge - 0.055], [front + 0.24, edge + 0.0]], closed=False)), unit * 0.9) & visor, ramp, LIT)
+    return crown | visor
 
 
 def smooth(points):

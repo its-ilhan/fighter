@@ -6,9 +6,8 @@ hitboxes are. x goes forward, y up, in game pixels.
 import cv2
 import numpy as np
 
-from avatar import colour
-from avatar.body import CELLS, FROM, OVER, TO
-
+from . import colour
+from .body import CELLS, FROM, OVER, TO
 from .head import draw_head
 from .ink import BASE, DEEP, LIT, SHADE, SHINE, Canvas, spline, tones
 
@@ -64,10 +63,14 @@ class Puppet:
              "mouth": colour.ramp([0.36, 0.10, 0.04]), "frame": np.tile(np.array([52, 40, 38], np.uint8), (5, 1)),
              "glint": np.tile(np.array([128, 104, 92], np.uint8), (5, 1)), "shoe": colour.ramp(looks.shoe)}
         light_shoe = looks.shoe[0] > 0.80
-        r["sole"] = colour.ramp([0.62, 0.0, -0.01] if light_shoe else ([0.95, 0.0, 0.0] if looks.shoe[0] > 0.42 and not looks.sandals else looks.shoe * (0.8, 1, 1)))
+        r["sole"] = colour.ramp([0.62, 0.0, -0.01] if light_shoe else ([0.95, 0.0, 0.0] if looks.shoe[0] > 0.42 and looks.feet == "SHOES" else looks.shoe * (0.8, 1, 1)))
+        if looks.cap is not None:
+            r["cap"] = colour.ramp(colour.clean(looks.cap))
         self.r = {k: canvas.add_ramp(v) for k, v in r.items()}
         for name, cloth in (("top", looks.top_cloth), ("bottom", looks.bottom_cloth)):
             self.r[name] = np.array([canvas.add_ramp(colour.ramp(c)) for c in cloth.colours], np.int16)
+        if looks.bare:
+            self.r["top"] = np.full(len(self.r["top"]), self.r["skin"], np.int16)
 
     # --- Cloth
 
@@ -78,6 +81,8 @@ class Puppet:
             return np.full(along.shape, ramp[0], np.int16)
         if cloth.kind == "print":
             m = cloth.maps.get(part)
+            if m is None and part[1:] in (("forearm",), ("shin",)):              # a sleeve that ends below the elbow
+                m = cloth.maps.get((part[0], {"forearm": "upper_arm", "shin": "thigh"}[part[1]]))
             if m is None:
                 m = next(iter(cloth.maps.values()))
             rows = np.clip(self.row, 0, 1) * (m.shape[0] - 1)
@@ -298,11 +303,11 @@ class Puppet:
         dark = 0 if side == "n" else 1
         joints, line, cloth, bare, far = self.leg_shape(canvas, p, side)
         h, k, a = joints
-        end = min(looks.leg, 1.90 if looks.sandals else 1.97)
+        end = min(looks.leg, 1.97 if looks.feet == "SHOES" else 1.90)
         part = far <= end + 1e-6
         cloth_mask = canvas.tube(line[part], cloth[part]) & self.cut(canvas, line[part], cloth[part])
         skin_part = far >= max(0, end - 0.25)
-        ankle_bare = looks.sandals or end < 1.9
+        ankle_bare = looks.feet != "SHOES" or end < 1.9
         skin_mask = canvas.tube(line[skin_part], bare[skin_part]) if skin_part.sum() > 1 and ankle_bare else np.zeros(canvas.shape, bool)
         if pelvis is not None:
             cloth_mask |= pelvis
@@ -347,7 +352,7 @@ class Puppet:
         size = max(np.linalg.norm(toe - ankle), 9 * self.z) / self.z
         put = lambda q: ankle + np.asarray(q, float)[:, :1] * d * self.z + np.asarray(q, float)[:, 1:] * up * self.z
         tip = size + 2.7
-        if self.looks.sandals:
+        if self.looks.feet != "SHOES":
             shape = [(-5.4, -1.8), (-4.9, 1.8), (-3.4, 5.0), (3.4, 5.0), (5.4, 1.8), (tip * 0.66, 0.2), (tip * 0.92, -0.8), (tip, -2.0), (tip * 0.96, -3.0), (-4.6, -3.0)]
         else:
             shape = [(-6.2, -1.6), (-6.0, 2.4), (-4.9, 5.6), (4.2, 5.8), (5.6, 3.4), (tip * 0.62, 1.9), (tip * 0.88, 1.2), (tip + 0.6, -0.6), (tip + 0.7, -2.4), (-6.0, -2.6)]
@@ -358,11 +363,14 @@ class Puppet:
     def foot(self, canvas, f, dark):
         r, put, tip = self.r, f["put"], f["tip"]
         light = canvas.light(f["body"], 4.4 * self.z)
-        if self.looks.sandals:
+        if self.looks.feet != "SHOES":
             canvas.paint(f["body"], r["skin"], tones(light, SKIN_CUTS), dark)
             # Toes, then the straps from the toe to both sides of the foot.
             for x in (0.80, 0.90):
                 canvas.paint(canvas.stroke(put([(tip * x, -0.2), (tip * x - 0.4, -2.4)]), self.line * 0.6) & f["body"], r["skin"], DEEP, dark)
+            if self.looks.feet == "BAREFOOT":
+                canvas.paint(f["sole"], r["skin"], SHADE, dark)
+                return
             strap = canvas.tube(put(np.array([(tip * 0.80, -0.6), (tip * 0.52, 1.0), (tip * 0.26, -1.6)])), np.array([1.0, 1.35, 1.2]) * self.z) & f["mask"]
             canvas.outline(strap, self.line * 0.4, ~f["body"])
             canvas.paint(strap, r["shoe"], BASE, dark)
@@ -383,18 +391,31 @@ class Puppet:
 
     def drape(self, canvas, p, hem):
         """The mask of cloth that hangs around both legs."""
-        points, legs = [], np.zeros(canvas.shape, bool)
+        points, ends, legs = [], [], np.zeros(canvas.shape, bool)
         for side in "nf":
             _, line, width, _, far = self.leg_shape(canvas, p, side)
+            ends.append(line[int(np.abs(far - hem).argmin())])
             part = far <= max(0.15, hem - 0.30)          # the hem itself stays straight
-            legs |= canvas.tube(line[part], width[part] * 1.04)
+            legs |= canvas.tube(line[part], width[part] * (1.04 if self.looks.woman or self.looks.skirt else 0.94))
             for q in np.linspace(0, hem, 7):
                 i = int(np.abs(far - q).argmin())
                 d = unit(line[min(i + 1, len(line) - 1)] - line[max(i - 1, 0)])
-                s = np.array([-d[1], d[0]]) * width[i] * (1.05 + 0.16 * q)
+                s = np.array([-d[1], d[0]]) * width[i] * ((1.0 + 0.42 * q / hem + 0.10 * q) if self.looks.woman or self.looks.skirt else (0.90 + 0.12 * q / hem))
                 points += [line[i] + s, line[i] - s]
         hull = cv2.convexHull(np.array(points, np.float32))[:, 0]
-        return canvas.fill(hull) | legs | self.pelvis(canvas, p)
+        mask = canvas.fill(hull) | legs
+        if self.looks.woman or self.looks.skirt:
+            mask |= self.pelvis(canvas, p)
+        # The hem is one line from leg to leg, not a ball.
+        a, b = ends
+        d = b - a
+        if hem > 0.3 and abs(d[0]) < 6 * self.z and abs(d[1]) < 8 * self.z:
+            mask[max(0, int((a[1] + b[1]) / 2 + self.z)):] = False              # legs together
+        elif hem > 0.3 and abs(d[1]) < abs(d[0]) * 0.8:
+            yy, xx = np.mgrid[:canvas.shape[0], :canvas.shape[1]]
+            line = a[1] + d[1] / d[0] * (xx - a[0]) + 0.05 * abs(d[0]) * (1 - ((xx - (a[0] + b[0]) / 2) / max(abs(d[0]), 1)) ** 2)
+            mask &= yy < line + 1.5 * self.z
+        return mask
 
     def pelvis(self, canvas, p):
         n, f = self.place(p["n_hip"]), self.place(p["f_hip"])
@@ -457,7 +478,8 @@ class Puppet:
             shape = shape * 0.6 + 0.4
         half = half * (0.55 + 0.45 * shape) * 16.2 * build * self.z * np.interp(ts, [0, 1], [turned, turned * 0.5 + 0.48])
         if looks.hem > 0.12:
-            half = half * np.interp(ts, [0.4, 0.7, 1.1], [1.0, 1.10, 1.16])      # long shirts hang straight
+            # Long shirts and coats hang straight down from the chest.
+            half = half * (np.interp(ts, [0.4, 0.7, 1.1], [1.0, 1.10, 1.16]) if looks.woman else np.interp(ts, [0.2, 0.45, 0.68, 0.95, 1.1], [1.0, 1.08, 1.24, 1.22, 1.17]))
         hem = 1.10
         rows = np.linspace(0.02, hem, 14)
         axis = lambda t: unit(top_axis * (1 - np.clip(t, 0, 1)) + low_axis * np.clip(t, 0, 1))
@@ -501,11 +523,22 @@ class Puppet:
         colours[ys, xs] = self.pattern(canvas, looks.top_cloth, r["top"], t * 33.0, across, 12.0 * build, "torso")
         canvas.outline(mask, self.line * 0.8, ~neck)
         canvas.paint(mask, colours, tones(light, CLOTH_CUTS))
-        self.neckline(canvas, at, mask, neck, r, wide)
+        if looks.bare:
+            # No shirt: the chest, the middle line and the belly.
+            for side in (-1, 1):
+                chest_line = [at(0.40, side * wide(0.4) * 0.10), at(0.455, side * wide(0.4) * 0.42), at(0.40, side * wide(0.4) * 0.80), at(0.28, side * wide(0.3) * 0.94)]
+                canvas.paint(canvas.stroke(spline(chest_line, closed=False), self.line * 1.2) & mask, r["top"][0], DEEP)
+                canvas.paint(canvas.stroke([at(0.66, side * wide(0.7) * 0.10), at(0.68, side * wide(0.7) * 0.46)], self.line * 0.9) & mask, r["top"][0], SHADE)
+                canvas.paint(canvas.stroke([at(0.79, side * wide(0.7) * 0.10), at(0.81, side * wide(0.7) * 0.42)], self.line * 0.9) & mask, r["top"][0], SHADE)
+            canvas.paint(canvas.stroke([at(0.20, 0), at(0.50, 0), at(0.92, 0)], self.line * 0.9) & mask, r["top"][0], SHADE)
+        else:
+            self.neckline(canvas, at, mask, neck, r, wide)
         if long:
             ring = mask & ~cv2.erode(mask.astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool)
             yy = np.mgrid[:canvas.shape[0], :canvas.shape[1]][0]
             canvas.paint(ring & (yy > at(1.2, 0)[1]), canvas.colour, DEEP)
+            return
+        if looks.bare:
             return
         # The hem of the shirt.
         edge = spline([at(hem - 0.075, -wide(hem)), at(hem - 0.045, 0), at(hem - 0.075, wide(hem))], closed=False)

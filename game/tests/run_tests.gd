@@ -625,7 +625,7 @@ func test_sent_fighters() -> void:
 	var write := func(frames: Dictionary) -> PackedByteArray:
 		FileAccess.open(folder + "/frames.json", FileAccess.WRITE).store_string(JSON.stringify({"fine": 2, "frames": frames, "more": "x"}))
 		return AvatarStore.pack("test_sent")
-	FileAccess.open(folder + "/info.json", FileAccess.WRITE).store_string('{"name": "RITU", "version": 4}')
+	FileAccess.open(folder + "/info.json", FileAccess.WRITE).store_string('{"name": "RITU", "version": 5}')
 	var pack: PackedByteArray = write.call(places)
 	var id := AvatarStore.unpack(pack, "Ritu <b>")
 	check(AvatarStore.is_guest(id) and AvatarStore.name_of(id) == "RITU B" and pack.size() < 60000, "a fighter can be sent to another computer (%d kB)" % (pack.size() / 1000))

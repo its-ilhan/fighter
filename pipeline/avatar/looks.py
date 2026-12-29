@@ -7,8 +7,7 @@ patterns of the clothes. The drawing code then makes a clean character from them
 import cv2
 import numpy as np
 
-from . import colour
-from .photo import CHEEKS
+from . import colour, parts
 
 # Face points, by MediaPipe's numbers. "near" is the side that ends up nearest to
 # the viewer when the fighter faces right: the person's right, left in the photo.
@@ -29,6 +28,8 @@ class Looks:
     def __init__(self, woman=False):
         self.woman = woman       # decides the build, the face and how hair is drawn
         self.guessed = []        # things the photo didn't show
+        self.cap = self.scarf = None                 # their colours
+        self.bare, self.feet = False, "SHOES"
 
 
 def sample(image, x, y):
@@ -85,82 +86,66 @@ def even_out(points):
     return out
 
 
-def find_hair(photo, middle, wide, tilt):
-    """Which pixels are hair (or a cap, or a scarf), as a mask around the head.
+def close_mouth(points):
+    """Many people smile in a photo. The fighter starts with a closed mouth."""
+    gap = points[14, 1] - points[13, 1]
+    if gap > 0.015:
+        low = [375, 321, 405, 314, 17, 84, 181, 91, 146, 14, 87, 178, 317, 402, 95, 88, 324, 318, 78, 308]
+        share = np.interp(np.abs(points[low, 0] - points[13, 0]), [0.0, 0.17], [1.0, 0.45])
+        points[low, 1] -= gap * share
+    return points
 
-    Returns the mask on a straightened grid of 2.6 x 4.2 face widths, 100 pixels per
-    face width, with the middle of the face at (130, 130).
+
+def find_hair(photo, middle, wide, tilt):
+    """Which pixels are hair, as a mask around the head, and what else there is.
+
+    Everything is on a straightened grid of 2.6 x 4.2 face widths, 100 pixels per face
+    width, with the middle of the face at (130, 130).
     """
     size = 100
     gx, gy = np.meshgrid((np.arange(260) - 130) / size, (np.arange(420) - 130) / size)
     c, s = np.cos(tilt), np.sin(tilt)
     x, y = middle[0] + (gx * c - gy * s) * wide, middle[1] + (gx * s + gy * c) * wide
     crop = sample(photo.image, x, y)
-    person = sample(photo.mask.astype(np.float32), x, y)
+    person, kinds = sample(photo.mask.astype(np.float32), x, y), sample(photo.parts, x, y)
     outside = (x < 0) | (y < 0) | (x >= photo.mask.shape[1]) | (y >= photo.mask.shape[0])
-    person[outside] = 0
+    person[outside], kinds[outside] = 0, 0
     face2 = ((photo.face[:, :2] - middle[:2]) @ np.array([[c, -s], [s, c]])) / wide * size + 130
-    oval = face2[OVAL].astype(np.int32)
     face = np.zeros(person.shape, np.uint8)
-    cv2.fillPoly(face, [oval], 1)
+    cv2.fillPoly(face, [face2[OVAL].astype(np.int32)], 1)
     brow = min(face2[BROW["near"], 1].min(), face2[BROW["far"], 1].min())
-    chin, top = face2[152, 1], face2[10, 1]
     lab = colour.to_lab(cv2.GaussianBlur(crop, (0, 0), 1.2)).astype(np.float32)
     ys, xs = np.mgrid[0:420, 0:260]
-
-    skin_seed = np.zeros_like(face)
-    for i in CHEEKS + [4, 5, 195, 151, 9]:
-        cv2.circle(skin_seed, tuple(face2[i].astype(int)), 5, 1, -1)
-    skin_seed = (skin_seed > 0) & ((person > 0.8) | (face > 0))
-    crown = (person > 0.85) & (ys < top - 5) & (np.abs(xs - 130) < 45)
-    info = {"crop": crop, "person": person, "face": face, "chin": chin, "top": top, "brow": brow, "points": face2, "skin": skin_seed}
-    skin_lab = np.median(lab[skin_seed], axis=0) if skin_seed.any() else np.array([0.6, 0.04, 0.06])
-    if crown.sum() < 60:
-        return np.zeros(person.shape, bool), info                      # nothing above the forehead: bald
-    hair_lab = np.median(lab[crown], axis=0)
-    weight = np.array([1.0, 1.6, 1.6])
-    to_hair = np.linalg.norm((lab - hair_lab) * weight, axis=2)
-    to_skin = np.linalg.norm((lab - skin_lab) * weight, axis=2)
-    if np.linalg.norm((hair_lab - skin_lab) * weight) < 0.05:
-        return np.zeros(person.shape, bool), info                      # the crown is skin
-
-    seeds = np.full(person.shape, cv2.GC_PR_BGD, np.uint8)
-    seeds[(to_hair < to_skin) & (person > 0.5)] = cv2.GC_PR_FGD
-    neck = (np.abs(xs - 130) < 30) & (ys > chin - 4)
-    under = neck & (ys > chin + 6) & (ys < chin + 26) & (person > 0.8)
-    wrapped = under.sum() > 50 and np.mean(to_hair[under] < to_skin[under]) > 0.75 and np.median(to_hair[under]) < 0.10
-    if not wrapped:                       # a head scarf goes on under the chin
-        seeds[neck] = cv2.GC_BGD
-    lower_face = (face > 0) & (ys > brow + 6)
-    seeds[lower_face] = cv2.GC_BGD
-    seeds[person < 0.35] = cv2.GC_BGD
-    seeds[skin_seed] = cv2.GC_BGD
-    seeds[crown & (to_hair < to_skin)] = cv2.GC_FGD
-    # Shoulders and clothes start below the chin, unless hair falls over them.
-    seeds[(ys > chin + 25) & (to_hair > 0.10)] = cv2.GC_BGD
-    try:
-        cv2.setRNGSeed(1)
-        cv2.grabCut(crop, seeds, None, np.zeros((1, 65)), np.zeros((1, 65)), 4, cv2.GC_INIT_WITH_MASK)
-    except cv2.error:
-        pass
-    hair = ((seeds == cv2.GC_FGD) | (seeds == cv2.GC_PR_FGD)) & (person > 0.45)
+    hair = (kinds[..., 2] > 0.5) & (kinds[..., 2] > kinds[..., 1]) & (person > 0.15)
+    hair &= ~((face > 0) & (ys > brow + 4) & (np.abs(xs - 130) < 38))         # brows and beards are something else
     hair = cv2.morphologyEx(hair.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3)))
     hair = cv2.morphologyEx(hair, cv2.MORPH_CLOSE, np.ones((7, 7)))
-    # Only what hangs together with the crown is hair.
-    count, labels = cv2.connectedComponents(hair)
-    keep = np.unique(labels[crown & (hair > 0)])
-    hair = np.isin(labels, keep[keep > 0])
-    info["hair_lab"] = np.median(lab[hair], axis=0) if hair.sum() > 100 else hair_lab
-    info["lab"], info["skin_lab"] = lab, skin_lab
+    # Only what hangs together with the head is hair, not that of somebody behind.
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(hair)
+    near = cv2.dilate(face, np.ones((31, 31), np.uint8)) > 0
+    keep = [k for k in range(1, count) if stats[k, cv2.CC_STAT_AREA] > 120 and (near & (labels == k)).any()]
+    hair = np.isin(labels, keep)
+    skin = (kinds[..., 0] > 0.7) & (face > 0)
+    info = {"crop": crop, "person": person, "parts": kinds, "face": face, "chin": face2[152, 1], "top": face2[10, 1], "brow": brow, "points": face2, "lab": lab,
+            "skin_lab": np.median(lab[skin], axis=0) if skin.sum() > 50 else photo.skin}
+    core = cv2.erode(hair.astype(np.uint8), np.ones((5, 5))) > 0
+    if core.sum() < 80:
+        core = hair
+    if core.any():
+        # The part in the light: that is the colour people would name.
+        sure = core & (kinds[..., 2] > 0.8) & (person > 0.8)
+        own = lab[sure if sure.sum() > 80 else core]
+        low, high = np.percentile(own[:, 0], [42, 84])
+        info["hair_lab"] = np.median(own[(own[:, 0] >= low) & (own[:, 0] <= high)], axis=0)
     return hair, info
 
 
-STYLES = {False: ("SHORT", "LONG", "SCARF", "NONE"), True: ("LONG", "SHOULDER", "PONYTAIL", "BUN", "SHORT", "SCARF")}
+STYLES = {False: ("SHORT", "SHOULDER", "LONG", "BUN", "SCARF", "NONE"), True: ("LONG", "SHOULDER", "TIED", "PONYTAIL", "BUN", "SHORT", "SCARF", "NONE")}
 
 
 def no_hair(looks):
     """What is drawn when the photo shows no hair and the player chooses some anyway."""
-    looks.hair_long, looks.covered, looks.one_side = 0.0, False, False
+    looks.hair, looks.cap, looks.styles = False, None, {True: "NONE", False: "NONE"}
     looks.hair_colour = np.array([0.24, 0.0, 0.0])
     looks.hair_thick = np.where(np.abs(ANGLES) < np.radians(100), 0.10, 0.06)
     x = np.arange(-46, 47, 4) / 100
@@ -168,38 +153,75 @@ def no_hair(looks):
     looks.hair_shine, looks.hair_mask = np.full((260, 260), 120, np.uint8), np.zeros((260, 260), np.uint8)
 
 
-def hair_style(looks):
-    """The nearest of the drawn hair styles."""
-    if looks.covered:
-        return "SCARF"
-    if not looks.woman:
-        return "NONE" if not looks.hair else "LONG" if looks.hair_long else "SHORT"
-    if looks.hair_long:
-        return "LONG" if looks.hair_long > 0.80 else "SHOULDER"
-    if looks.hair and np.median(looks.hair_thick[np.abs(ANGLES) < np.radians(80)]) > 0.42:
-        return "SHORT"                       # curls that stand out all around
-    # No hair beside the neck: it is tied at the back.
-    return "PONYTAIL"
+def measure_cover(looks, info):
+    """A head scarf or a cap: cloth above the forehead."""
+    looks.cap = looks.scarf = None
+    ys, xs = np.mgrid[0:420, 0:260]
+    skin, cloth, hair = (info["parts"][..., k] for k in range(3))
+    there = info["person"] > 0.3
+    crown = there & (np.abs(xs - 130) < 34) & (ys < info["brow"] - 12) & (ys > info["brow"] - 78)
+    looks.debug_cover = (0.0, 0.0, 0.0)
+    if crown.sum() < 300:
+        return
+    above = float((cloth[crown] > np.maximum(hair[crown], 0.40)).mean())
+    # A scarf goes all the way around: over the head, along both cheeks and under the chin,
+    # in one colour. The model often takes a black one for hair.
+    chin, mouth = int(info["chin"]), int(info["points"][13, 1])
+    under = (np.abs(xs - 130) < 14) & (ys > chin + 6) & (ys < chin + 22)
+    open_skin = float((skin[under] > 0.4).mean())
+    colours, cover = [np.median(info["lab"][under], axis=0)], []
+    for way in (-1, 1):
+        side = (np.abs((xs - 130) * way - 56) < 8) & (ys > mouth - 25) & (ys < chin)
+        cover.append(float((np.maximum(cloth[side], hair[side]) > 0.45).mean()))
+        colours.append(np.median(info["lab"][side], axis=0))
+    top = there & (np.abs(xs - 130) < 30) & (ys < info["top"] - 2) & (ys > info["top"] - 22)
+    if top.sum() > 100:
+        colours.append(np.median(info["lab"][top], axis=0))
+    apart = max(np.linalg.norm((c - colours[0]) * (0.7, 1.5, 1.5)) for c in colours[1:])
+    looks.debug_cover = (round(above, 2), round(open_skin, 2), [round(c, 2) for c in cover], round(float(apart), 2))
+    from_skin = np.linalg.norm((colours[0] - info["skin_lab"]) * (0.7, 1.5, 1.5))
+    if open_skin < 0.25 and from_skin > 0.045 and ((min(cover) > 0.6 and apart < 0.13) or (min(cover) > 0.25 and apart < (0.20 if above > 0.3 else 0.06))):
+        spot = there & (cloth + hair > 0.6) & (ys < chin + 40)
+        looks.scarf = np.median(info["lab"][spot], axis=0)
+    elif above > 0.5:
+        # The colour of most of it, not of the sign on the front.
+        own = info["lab"][crown & (cloth > 0.5)].astype(np.float32)
+        cv2.setRNGSeed(1)
+        _, labels, centres = cv2.kmeans(own, 3, None, (3, 20, 1e-3), 3, cv2.KMEANS_PP_CENTERS)
+        looks.cap = centres[np.bincount(labels[:, 0], minlength=3).argmax()].astype(float)
 
 
 def measure_hair(looks, hair, info):
-    looks.hair = hair.sum() > 250
+    measure_cover(looks, info)
+    ys, xs = np.mgrid[0:420, 0:260]
+    crown = (np.abs(xs - 130) < 42) & (ys < info["top"] - 2) & (info["person"] > 0.5)
+    looks.debug_crown = round(float(hair[crown].mean()), 2) if crown.any() else 0.0
+    looks.hair = bool(hair.sum() > 250) and (looks.debug_crown > 0.22 or looks.cap is not None)
     if not looks.hair:
+        if looks.scarf is not None:
+            looks.styles, looks.hair_colour = {True: "SCARF", False: "SCARF"}, looks.scarf
         return
     cx, cy = 130.0, 130 + SKULL["y"] * 100
+    full = hair | (info["parts"][..., 1] > 0.5) if looks.cap is not None else hair
     reach = []
     for a in ANGLES:
         r = np.arange(20, 200)
         x, y = (cx + np.sin(a) * r).astype(int), (cy - np.cos(a) * r).astype(int)
         good = (x >= 0) & (x < 260) & (y >= 0) & (y < 420)
         line = np.zeros(len(r), bool)
-        line[good] = hair[y[good], x[good]]
+        line[good] = full[y[good], x[good]]
         skull = 100 / np.hypot(np.sin(a) / SKULL["wide"], np.cos(a) / SKULL["tall"])
         reach.append((r[np.flatnonzero(line)[-1]] / skull - 1) if line.any() else 0.0)
     reach = np.array(reach)
     # Below the ears the outline no longer tells how thick the hair is.
     top = np.abs(ANGLES) < np.radians(100)
     side = np.median(reach[(np.abs(ANGLES) > np.radians(60)) & top])
+    crown = np.abs(ANGLES) < np.radians(40)
+    looks.debug_reach = (round(float(np.median(reach[crown])), 2), round(float(side), 2), round(float(reach[crown].max()), 2))
+    # A bun on top of the head would make the whole head larger.
+    bun = reach[crown].max() > np.median(reach[top]) + 0.32 and reach[crown].max() > 0.42
+    if bun:
+        reach = np.minimum(reach, np.median(reach[top]) + 0.06)
     reach[~top] = side
     looks.hair_thick = smooth_ring(np.clip(reach, 0.03, 0.85), 2)
     # The hairline: going down each column, where the hair stops above the eyes.
@@ -221,152 +243,120 @@ def measure_hair(looks, hair, info):
     top_y, brow_y = (info["top"] - 130) / 100, (info["brow"] - 130) / 100
     line[:, 1] = np.clip(line[:, 1], top_y - 0.20, brow_y + 0.04)
     looks.hairline = line
-    # Long hair: how far it hangs down beside the neck.
-    chin = int(info["chin"])
-    lengths = []
-    for way in (-1, 1):
-        best = -20
-        for x in (42, 52, 62):
-            column = hair[chin - 20:, 130 + way * x]
-            gap = np.flatnonzero(~column)
-            down = (gap[0] if len(gap) else len(column)) - 20
-            # Hair that goes on behind the shoulder is longer than what can be seen.
-            if len(gap) and down > 4 and info["person"][min(chin + down + 6, 419), 130 + way * x] > 0.6:
-                down = max(down, 62)
-            best = max(best, down)
-        lengths.append(best)
-    looks.hair_long = float(max(lengths) / 100) if min(lengths) > 4 and max(lengths) > 18 else 0.0
-    looks.debug_lengths = lengths
-    # A scarf that also covers the neck has the same colour under the chin.
-    neck = info["lab"][chin + 8:chin + 24, 116:144].reshape(-1, 3)
-    near = np.linalg.norm((neck - info["hair_lab"]) * (1.0, 1.6, 1.6), axis=1) < np.linalg.norm((neck - info["skin_lab"]) * (1.0, 1.6, 1.6), axis=1)
-    looks.debug_cover = (round(float(near.mean()), 2), lengths, round(float(np.linalg.norm(np.median(neck, axis=0) - info["hair_lab"])), 3))
-    bare = np.linalg.norm((info["hair_lab"] - info["skin_lab"]) * (1.0, 1.6, 1.6)) < 0.12        # fair hair on fair skin
-    under = hair[chin + 8:chin + 24, 116:144].mean() > 0.6
-    looks.covered = bool(under and not bare and near.mean() > 0.8 and max(lengths) > 4 and min(lengths) > -19 and looks.debug_cover[2] < 0.09)
-    if looks.covered:
-        looks.hair_long = 0.0
     looks.hair_colour = info["hair_lab"]
+    looks.styles = {woman: find_style(looks, hair, info, bun, float(side), woman) for woman in (True, False)}
+    if looks.scarf is not None:
+        looks.styles, looks.hair_colour = {True: "SCARF", False: "SCARF"}, looks.scarf
     # Light and dark inside the hair, for its shine and waves.
     grey = cv2.GaussianBlur(info["lab"][..., 0], (0, 0), 1.6)
     grey = grey - cv2.GaussianBlur(grey, (0, 0), 14)
-    inside = grey[hair]
-    low, high = np.percentile(inside, [8, 94])
+    low, high = np.percentile(grey[hair], [8, 94])
     shine = np.clip((grey - low) / max(high - low, 0.01), 0, 1)
     shine[~hair] = 0.45
     looks.hair_shine = (shine[:260] * 255).astype(np.uint8)
     looks.hair_mask = (hair[:260] * 255).astype(np.uint8)
 
 
-def skin_of(photo):
-    """The person's skin colour: the usual colour of the face, without glasses, beard
-    and shadows."""
-    picks = np.concatenate([photo.image[max(0, int(y) - 3):int(y) + 4, max(0, int(x) - 3):int(x) + 4].reshape(-1, 3)
-                            for x, y in photo.face[CHEEKS, :2]])
-    lab = colour.to_lab(picks)
-    good = lab[:, 0] >= np.percentile(lab[:, 0], 45)
-    return np.median(lab[good], axis=0)
+def find_style(looks, hair, info, bun, side, woman):
+    """The nearest of the drawn hair styles, from where there is hair below the ears."""
+    chin = int(info["chin"])
+    below = hair[chin:min(chin + 150, 420)]
+    lengths = []
+    for way in (-1, 1):
+        half = below[:, 130:] if way > 0 else below[:, :131][:, ::-1]
+        rows = half[:, 18:115].sum(axis=1) > 5
+        gap = np.flatnonzero(~rows)
+        lengths.append(int(gap[0]) if len(gap) else len(rows))
+    cheeks = [hair[int(info["points"][13, 1]) - 8:chin, 130 + way * 40:130 + way * 66:way].any(axis=1).mean() for way in (-1, 1)]
+    looks.debug_lengths = (lengths, [round(float(c), 2) for c in cheeks], round(below.sum() / 1e4, 2))
+    longest, both = max(lengths), min(lengths)
+    if not woman:
+        if longest > 25 and both > 8:
+            return "LONG" if longest > 85 else "SHOULDER"
+        return "SHORT"
+    if longest > 14 and (both > 4 or (below.sum() > 3200 and min(cheeks) > 0.3) or (max(cheeks) > 0.8 and longest < 45)):
+        return "LONG" if longest > 62 else "SHOULDER"
+    if longest > 45:
+        return "PONYTAIL"                    # hair on one side only, the other side is free
+    if min(cheeks) > 0.55 and side < 0.6:
+        return "SHOULDER"                    # a bob: next to the cheeks, down to the chin
+    if bun:
+        return "BUN"
+    # Short hair stands out around the head. Combed back and tied, it lies flat.
+    return "SHORT" if side > 0.20 or np.median(looks.hair_thick[np.abs(ANGLES) < np.radians(50)]) > 0.30 or side < 0.06 else "TIED"
 
 
-def measure_skin(looks, photo):
-    """How light the skin is: 0 is the deepest tone, 8 the lightest."""
-    light, sure = photo.skin_level
-    tone = float(np.interp(light, [0.45, 0.55, 0.62, 0.70, 0.78, 0.85, 0.93], [1.2, 2.5, 3.6, 4.5, 5.6, 6.8, 7.6]))
-    looks.skin = 4.5 + (tone - 4.5) * sure
+def close_points(photo):
+    """The points of the face on the close picture of it (see photo.close_up)."""
+    left, right = photo.face[234, :2], photo.face[454, :2]
+    along = (right - left) / 300
+    back = np.linalg.inv(np.array([[along[0], -along[1]], [along[1], along[0]]]))
+    return (photo.face[:, :2] - (left + right) / 2) @ back.T + (170, 130)
 
 
-def measure_beard(looks, info):
-    """0 is none, 1 stubble, 2 a beard. Moustache and chin are measured apart."""
-    lab, f, unit = info["lab"], info["points"], 100
-    skin = info["skin_lab"]
+def measure_beard(looks, photo):
+    """0 is none, 1 stubble, 2 a beard. A beard is darker than the cheeks and has less colour."""
+    lab, f = colour.to_lab(cv2.GaussianBlur(photo.close, (0, 0), 2.5)), close_points(photo)
 
-    def darkness(spots):
-        picks = []
-        for x, y in spots:
-            x, y = int(x), int(y)
-            picks.append(lab[max(0, y - 2):y + 3, max(0, x - 2):x + 3].reshape(-1, 3))
-        L = np.median(np.concatenate(picks)[:, 0])
-        return (skin[0] - L) / max(skin[0] - info["hair_lab"][0] if "hair_lab" in info else 0.35, 0.12)
-    chin = darkness([f[i] for i in (199, 200, 208, 428, 201, 421)] + [f[152] + (0, -7)])
-    lip = darkness([(f[i] + f[j]) / 2 for i, j in ((37, 98), (267, 327), (39, 98), (269, 327))])
-    jaw = darkness([f[i] for i in (135, 364, 210, 430, 192, 416)])
-    level = lambda d: 0 if d < 0.17 else (1 if d < 0.42 else 2)
-    looks.beard, looks.moustache = level(chin * 0.6 + jaw * 0.4), level(lip)
-    if looks.woman:
-        looks.beard = looks.moustache = 0          # what looks like one is a shadow
-    looks.debug_beard = (round(chin, 2), round(lip, 2), round(jaw, 2))
+    def spot(names, dy=0):
+        out = []
+        for i in names:
+            x, y = int(np.clip(f[i, 0], 6, 333)), int(np.clip(f[i, 1] + dy, 6, 333))
+            out.append(lab[y - 5:y + 6, x - 5:x + 6].reshape(-1, 3))
+        return np.median(np.concatenate(out), axis=0)
+    cheek = (spot((50, 117, 101)) + spot((280, 346, 330))) / 2
+
+    def grown(at):
+        return float(cheek[0] - at[0] + 0.35 * (1 - np.hypot(at[1], at[2]) / max(np.hypot(cheek[1], cheek[2]), 0.02)))
+    chin, lip = grown(spot((199, 200, 175))), grown((spot((92,), -8) + spot((322,), -8)) / 2)
+    looks.debug_beard = (round(chin, 2), round(lip, 2))
+    full = chin + lip / 2 > 0.46                   # a beard is dark, and nearly always has a moustache
+    lip = max(lip, chin * 0.8)
+    looks.grown = (2 if full else 1 if chin > 0.17 else 0, 0 if lip < 0.15 else 1 if lip < 0.30 or not full else 2)
+    looks.beard, looks.moustache = (0, 0) if looks.woman else looks.grown          # on a woman it is a shadow
 
 
-def measure_glasses(looks, photo, middle, wide, tilt):
-    """Lays frames of many sizes over the eyes and checks if there are lines there.
-
-    A frame counts when a thin dark line follows most of its lower half around both
-    eyes and crosses the nose. Skin next to it shows how strong a line by chance is.
-    """
-    size, unit = 340, 300.0                     # 300 pixels are one face width
-    gx, gy = np.meshgrid((np.arange(size) - 170) / unit, (np.arange(size) - 130) / unit)
-    c, s = np.cos(tilt), np.sin(tilt)
-    x, y = middle[0] + (gx * c - gy * s) * wide, middle[1] + (gx * s + gy * c) * wide
-    face = ((photo.face[:, :2] - middle[:2]) @ np.array([[c, -s], [s, c]])) / wide * unit + (170, 130)
-    grey = cv2.cvtColor(sample(photo.image, x, y), cv2.COLOR_BGR2GRAY).astype(np.float32)
-    grey = cv2.GaussianBlur(grey, (0, 0), 2.2)
-    dark = cv2.morphologyEx(grey, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (23, 23))) - grey
-    dark = cv2.dilate(dark, np.ones((5, 5)))    # the frame may be a little off
+def measure_glasses(looks, photo):
+    """Glasses or sunglasses, and how large they are."""
+    none, clear, dark = parts.glasses(photo.close)
+    looks.debug_glasses = (round(float(none), 2), round(float(clear), 2), round(float(dark), 2))
+    looks.glasses = bool(none < 0.60)
+    looks.shades = bool(looks.glasses and dark > clear)
+    looks.glasses_size = (0.195, 0.150) if looks.shades else (0.185, 0.150)
+    if not looks.glasses or looks.shades:
+        return
+    # Lay frames of many sizes over the eyes: which one has dark lines under it?
+    face = close_points(photo)
+    grey = cv2.GaussianBlur(cv2.cvtColor(photo.close, cv2.COLOR_BGR2GRAY).astype(np.float32), (0, 0), 2.2)
+    lines = cv2.morphologyEx(grey, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (23, 23))) - grey
+    lines = cv2.dilate(lines, np.ones((5, 5)))    # the frame may be a little off
     eyes = [face[EYE[n]].mean(axis=0) for n in ("near", "far")]
     apart = np.linalg.norm(eyes[1] - eyes[0])
-    cheeks = np.concatenate([dark[int(face[i][1]) - 9:int(face[i][1]) + 10, int(face[i][0]) - 9:int(face[i][0]) + 10].ravel() for i in (151, 108, 337, 205, 425)])
-    noise = np.median(cheeks) + 1.4826 * np.median(np.abs(cheeks - np.median(cheeks))) + 1.0
-    best = (0.0, None)
+    noise = max(float(np.median(lines)), 1.0)
     turn = np.radians(np.arange(-20, 201, 10))   # the lower half and both sides
     cs, sn = np.cos(turn), np.sin(turn)
+    best = (0.0, 0.40, 0.32)
     for a in (0.30, 0.34, 0.38, 0.42, 0.46):
         for b in (0.20, 0.25, 0.30, 0.35, 0.40):
             for drop in (0.02, 0.08, 0.14):
                 shape = np.stack([np.sign(cs) * np.abs(cs) ** 0.72 * a, np.sign(sn) * np.abs(sn) ** 0.72 * b + drop], axis=1) * apart
-                follow = []
-                for eye, way in zip(eyes, (-1, 1)):
-                    q = eye + shape * (way, 1)
-                    follow.append(sample(dark, q[:, 0][None], q[:, 1][None])[0])
-                low = min((np.minimum(f, noise * 4) > noise * 1.6).mean() for f in follow)
-                power = min(np.median(f) for f in follow) / noise
-                value = low * min(power, 4.0)
+                follow = [sample(lines, (eye + shape * (way, 1))[:, 0][None], (eye + shape * (way, 1))[:, 1][None])[0] for eye, way in zip(eyes, (-1, 1))]
+                value = min((np.minimum(f, noise * 4) > noise * 1.6).mean() for f in follow) * min(min(np.median(f) for f in follow) / noise, 4.0)
                 if value > best[0]:
-                    best = (value, (a, b, drop, low, power))
-    # The clearest sign: a line down each side of the nose, from the brow to the nostril.
-    thin = cv2.morphologyEx(grey, cv2.MORPH_CLOSE, np.ones((1, 19), np.uint8)) - grey
-    sides = []
-    for inner, way in ((133, 1), (362, -1)):
-        top, low = int(face[inner][1] - apart * 0.10), int(face[inner][1] + apart * 0.24)
-        x0, x1 = sorted((int(face[inner][0] - way * apart * 0.02), int(face[inner][0] + way * apart * 0.20)))
-        rows = thin[top:low, x0:x1].max(axis=1)
-        sides.append(float((rows > noise * 1.9).mean()))
-    line = min(sides)
-    looks.debug_glasses = (round(best[0], 2), round(line, 2), round(max(sides), 2), round(float(noise), 1))
-    looks.glasses = bool(best[0] > 0.8 or best[0] + 2 * line > 2.2)
-    # Sunglasses: both eyes sit in an even, dark patch.
-    skin_level = np.median(np.concatenate([grey[int(face[i][1]) - 5:int(face[i][1]) + 6, int(face[i][0]) - 5:int(face[i][0]) + 6].ravel() for i in (205, 425, 4)]))
-    lens = [grey[int(e[1] - apart * 0.10):int(e[1] + apart * 0.16), int(e[0] - apart * 0.22):int(e[0] + apart * 0.22)] for e in eyes]
-    looks.shades = bool(all(q.size and np.percentile(q, 75) < skin_level * 0.62 for q in lens))
-    looks.glasses = looks.glasses or looks.shades
-    looks.glasses_size = (0.185, 0.150)
-    if looks.glasses and best[1]:
-        a, b = best[1][:2]
-        real = apart / unit
-        looks.glasses_size = (float(np.clip(a * real, 0.145, 0.205)), float(np.clip(b * real * 1.05, 0.105, 0.175)))
+                    best = (value, a, b)
+    real = apart / 300
+    looks.glasses_size = (float(np.clip(best[1] * real, 0.155, 0.205)), float(np.clip(best[2] * real * 1.05, 0.115, 0.175)))
 
 
 def measure_head(looks, photo):
     points, middle, wide, tilt = straighten(photo.face)
-    looks.face = even_out(points)
+    looks.face = close_mouth(even_out(points))
     hair, info = find_hair(photo, middle, wide, tilt)
-    if "lab" not in info:
-        info["lab"] = colour.to_lab(cv2.GaussianBlur(info["crop"], (0, 0), 1.2)).astype(np.float32)
-        info["skin_lab"] = np.median(info["lab"][info["skin"]], axis=0)
     no_hair(looks)
     measure_hair(looks, hair, info)
-    looks.hair_style = hair_style(looks)
-    measure_skin(looks, photo)
-    measure_beard(looks, info)
-    measure_glasses(looks, photo, middle, wide, tilt)
+    looks.hair_style = looks.styles[looks.woman]
+    looks.skin = photo.tone
+    measure_beard(looks, photo)
+    measure_glasses(looks, photo)
     looks.eye_colour = np.array([0.36, 0.045, 0.055])
     return hair, info

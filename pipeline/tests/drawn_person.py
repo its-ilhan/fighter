@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 
 from avatar.looks import BROW, EYE, LIPS, OVAL
-from avatar.photo import Photo, plain_face
+from avatar.photo import Photo, close_up, plain_face
 
 H, W = 1200, 760
 WALL = (214, 218, 222)
@@ -95,6 +95,11 @@ def person(skin=(110, 150, 200), hair=(28, 26, 30), hair_length=0.0, bald=False,
     if beard:
         jaw = face[[132, 58, 172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397, 288, 361], :2]
         shape(np.vstack([jaw, face[[287, 270, 0, 40, 57], :2] - (0, 12)]), tuple(int(c * 1.1) for c in hair))
+    # What the recogniser would say: skin, cloth and hair.
+    same = lambda colour: np.abs(image.astype(int) - np.array(colour)).max(axis=2) < 12
+    is_hair = same(hair) | same([int(c * 1.1) for c in hair])
+    parts = np.dstack([same(skin), ~same(skin) & ~is_hair, is_hair & ~same(skin)]).astype(np.float32) * (mask[..., None] > 128)
+    parts = cv2.GaussianBlur(parts, (0, 0), 1.5)
     for side in ("near", "far"):
         cv2.fillPoly(image, [face[EYE[side], :2].astype(np.int32)], (235, 238, 240), cv2.LINE_AA)
         cv2.circle(image, tuple(face[EYE[side], :2].mean(axis=0).astype(int)), 6, (30, 30, 40), -1, cv2.LINE_AA)
@@ -102,7 +107,11 @@ def person(skin=(110, 150, 200), hair=(28, 26, 30), hair_length=0.0, bald=False,
     cv2.fillPoly(image, [face[LIPS, :2].astype(np.int32)], (95, 95, 185), cv2.LINE_AA)
     p |= {"nose": face[1, :2], "r_eye": face[EYE["near"], :2].mean(axis=0), "l_eye": face[EYE["far"], :2].mean(axis=0),
           "r_ear": face[234, :2], "l_ear": face[454, :2], "mouth_r": face[61, :2], "mouth_l": face[291, :2]}
-    return Photo(image, mask.astype(np.float32) / 255, p, {k: 1.0 for k in p}, face)
+    return photo_of(image, mask.astype(np.float32) / 255, p, face, parts)
+
+
+def photo_of(image, mask, points, face, parts):
+    return Photo(image, mask, points, {k: 1.0 for k in points}, face, parts, close_up(image, face, (0, 0), 1.0))
 
 
 WOMEN = {"long hair, kameez", "scarf", "stripes, blond"}

@@ -35,7 +35,7 @@ sys.path.insert(0, str(ROOT / "pipeline"))
 BIGGEST_UPLOAD = 25 * 1024 * 1024
 GAME_GONE = 40          # seconds without a word from the game before this closes
 NAME_LENGTH = 10
-CHANGES = ("sex", "light", "glasses", "length", "legs", "feet")
+CHANGES = ("sex", "hair", "hat", "glasses", "beard", "skin", "top", "length", "legs", "bottom", "feet")
 
 
 def clean_name(name):
@@ -78,7 +78,7 @@ class Session:
         self.name = ""
         self.stage = "waiting"        # waiting, checking, look, making, ready, failed
         self.problem = ""             # why the last photo can't be used
-        self.looks = None             # the person, cut out of the photo. Never saved
+        self.looks = None             # what the person looks like: numbers, no photo
         self.version = 0              # goes up with every new preview
         self.share = 0.0
         self.folder = ""

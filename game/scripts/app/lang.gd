@@ -124,9 +124,10 @@ const WORDS := {
 	"MOVE A BIT TO YOUR LEFT": "একটু তোমার বামে সরো", "MOVE A BIT TO YOUR RIGHT": "একটু তোমার ডানে সরো", "TURN TO THE CAMERA": "ক্যামেরার দিকে ঘোরো",
 	"COME A BIT CLOSER": "একটু কাছে এসো", "PERFECT. STAY THERE!": "একদম ঠিক। ওখানেই থাকো!",
 	"DRAWING YOU": "তোমাকে আঁকছি", "DRAWING": "আঁকছি", "MAKING YOUR FIGHTER": "তোমার ফাইটার তৈরি হচ্ছে", "IS THIS YOU?": "এটা কি তুমি?",
-	"SAVE AND PLAY": "সেভ করে খেলো", "PLAY, DON'T SAVE": "সেভ না করে খেলো", "SAVE": "সেভ করো", "NAME": "নাম", "I AM": "আমি", "BRIGHTNESS": "উজ্জ্বলতা", "GLASSES": "চশমা", "NONE": "নেই", "SHADES": "সানগ্লাস", "FEET": "পা",
-	"SHIRT": "জামা", "LEGS": "নিচে", "NEW PHOTO": "নতুন ছবি", "TYPE A NAME, THEN PRESS ENTER": "নাম লিখে ENTER চাপো",
-	"SHORT": "ছোট", "LONG": "লম্বা", "SANDALS": "স্যান্ডেল", "BAREFOOT": "খালি পা", "TROUSERS": "প্যান্ট", "SHORTS": "হাফ প্যান্ট", "SKIRT": "স্কার্ট", "LONG SKIRT": "লম্বা স্কার্ট", "ARMS": "হাত", "SHOES": "জুতা",
+	"SAVE AND PLAY": "সেভ করে খেলো", "PLAY, DON'T SAVE": "সেভ না করে খেলো", "SAVE": "সেভ করো", "NAME": "নাম", "I AM": "আমি", "HAIR": "চুল", "GLASSES": "চশমা",
+	"BEARD": "দাড়ি", "SKIN TONE": "গায়ের রং", "SHIRT": "জামা", "LEGS": "নিচে", "NEW PHOTO": "নতুন ছবি", "TYPE A NAME, THEN PRESS ENTER": "নাম লিখে ENTER চাপো",
+	"SHORT": "ছোট", "LONG": "লম্বা", "SCARF": "স্কার্ফ", "NONE": "নেই", "SHOULDER": "কাঁধ পর্যন্ত", "PONYTAIL": "পনিটেইল", "BUN": "খোঁপা", "TIED": "বাঁধা", "HAT": "টুপি", "CAP": "ক্যাপ", "SHADES": "সানগ্লাস",
+	"STUBBLE": "খোঁচা দাড়ি", "PHOTO": "ছবির মতো", "TROUSERS": "প্যান্ট", "SHORTS": "হাফ প্যান্ট", "SKIRT": "স্কার্ট", "LONG SKIRT": "লম্বা স্কার্ট", "ARMS": "হাত", "SHOES": "জুতা", "FEET": "পা", "SANDALS": "স্যান্ডেল", "BAREFOOT": "খালি পা",
 	# When something goes wrong
 	"THE PHOTO HELPER DID NOT ANSWER.": "ফটো হেল্পার সাড়া দিচ্ছে না।", "THE PHOTO HELPER STOPPED.": "ফটো হেল্পার থেমে গেছে।",
 	"THE PHOTO HELPER DID NOT START. RUN setup_avatars.bat AGAIN.": "ফটো হেল্পার চালু হয়নি। setup_avatars.bat আবার চালাও।",

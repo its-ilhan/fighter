@@ -10,15 +10,11 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "pipeline"))
-from avatar import body, looks as reading, make                            # noqa: E402
+from avatar import body, looks as reading, make, sprite                    # noqa: E402
 from avatar.photo import plain_face                                         # noqa: E402
-from drawn.pixels import shrink                                             # noqa: E402
-from drawn.puppet import Puppet                                             # noqa: E402
+from avatar.puppet import Puppet                                            # noqa: E402
 
 BLACK, WHITE = "BLACK", "WHITE"
-COLOURS = {"RED": (0.56, 0.19, 0.45), "BLUE": (0.50, 0.17, -1.75), "GREEN": (0.56, 0.15, 2.45), "YELLOW": (0.82, 0.16, 1.55),
-           "ORANGE": (0.68, 0.17, 0.95), "PURPLE": (0.48, 0.18, -1.05), "PINK": (0.70, 0.17, -0.10), "TEAL": (0.60, 0.11, -2.95),
-           "BLACK": (0.27, 0.016, -1.45), "WHITE": (0.94, 0.006, -1.45), "GREY": (0.58, 0.012, -1.45)}
 
 
 def person(woman=False, hair="SHORT", skin=4.0, top="BLUE", bottom="BLACK", kind="plain", sleeve=0.6, legs="TROUSERS", hem=0.0,
@@ -32,19 +28,19 @@ def person(woman=False, hair="SHORT", skin=4.0, top="BLUE", bottom="BLACK", kind
     p.beard = p.moustache = beard
     p.glasses, p.shades, p.glasses_size = glasses, False, (0.185, 0.150)
     p.eye_colour = np.array([0.36, 0.045, 0.055])
-    lab = {k: np.array([L, C * np.cos(h), C * np.sin(h)]) for k, (L, C, h) in COLOURS.items()}
-    p.top_cloth = body.Cloth(None, 1, lab[top][None])
+    lab = {k: np.array([L, C * np.cos(h), C * np.sin(h)]) for k, (L, C, h) in make.COLOURS.items()}
+    p.top_cloth = body.Cloth(None, lab[top][None])
     if kind != "plain":
         a, b = lab[top].copy(), lab[WHITE].copy()
         p.top_cloth.kind, p.top_cloth.colours, p.top_cloth.line_share = kind, np.array([a, a * 0.52 + b * 0.48, b, a * 0.45 + b * 0.55]), 0.4
         p.top_cloth.along = kind == "checks"
-    p.bottom_cloth = body.Cloth(None, 1, lab[bottom][None])
+    p.bottom_cloth = body.Cloth(None, lab[bottom][None])
     p.torso_half = np.full(body.CELLS["torso"][0], (9.0 if woman else 11.0) * wide)
     p.shoulder = (10.5 if woman else 12.5) * wide
     p.sleeve, p.leg, p.hem = sleeve, 2.0, hem
     p.skirt, p.dress, p.legs = (1.8 if legs == "LONG SKIRT" else 0.0), False, legs
     p.widths = {part: np.full(body.CELLS[part][0], v * wide) for part, v in (("upper_arm", 6.2), ("forearm", 5.0), ("thigh", 8.4), ("shin", 6.2))}
-    p.shoe, p.sandals, p.neckline, p.collar = lab[shoe], sandals, 0.5, kind == "checks" or hem > 0
+    p.shoe, p.feet, p.neckline, p.collar = lab[shoe], "SANDALS" if sandals else "SHOES", 0.5, kind == "checks" or hem > 0
     p.guessed = []
     return p
 
@@ -87,7 +83,7 @@ def frames(p, names):
     puppet = Puppet(p)
     for n in names:
         c = puppet.draw(every[n], "happy" if n.startswith("cheer") else "calm")
-        out.append((shrink(c), c.origin))
+        out.append((sprite.shrink(c), c.origin))
     return out
 
 

@@ -1,4 +1,4 @@
-"""Colours for drawn characters: always bright and clean, however dull the photo was.
+"""Colours for drawn characters: clean, but always the colours of the person.
 
 Works in OKLab, where equal steps look equal to the eye. L is lightness (0 to 1),
 C is how colourful something is, h is the hue. Pictures are blue, green, red.
@@ -44,21 +44,16 @@ def from_lch(L, C, h):
     return np.clip(bgr, 0, 255)
 
 
-def vivid(lab):
-    """A brighter, stronger version of a colour from the photo. True greys stay grey."""
+def clean(lab):
+    """A colour from the repaired photo, a little stronger, as in drawn art. It never becomes
+    another colour: blue stays blue, and grey stays grey."""
     L, C, h = lch(lab)
-    L = float(np.clip(0.56 + (L - 0.52) * 1.15, 0.25, 0.95))
-    strength = float(np.clip((C - 0.010) / 0.014, 0, 1))
-    if strength <= 0:
-        # Black and grey clothes get a cool tint, so they don't look dead.
-        return np.array([L, *(0.016 * np.array([np.cos(-1.45), np.sin(-1.45)]))])
-    # Dark colours need the biggest push to be seen at all; beige should stay beige.
-    push = float(np.interp(L, [0.42, 0.72], [0.080, 0.018]))
-    C = min(0.016 * (1 - strength) + strength * (push + C * 1.65), 0.225)
-    if L < 0.46:
-        L += 0.07 * strength                    # dark blue should read as blue, not black
-    if L > 0.86:
-        C *= 0.55                               # nearly white stays nearly white
+    L = float(np.clip(0.5 + (L - 0.5) * 1.06, 0.20, 0.965))
+    L += 0.06 * float(np.clip((0.40 - L) / 0.16, 0, 1))           # folds must be seen in black clothes too
+    grey = float(np.clip((C - 0.010) / 0.012, 0, 1))              # cameras tint greys a little
+    C = min(C * (0.45 + 0.55 * grey) * (1.08 + 0.22 * float(np.clip((0.11 - C) / 0.07, 0, 1)) * grey), 0.215)
+    if L < 0.36:
+        L += 0.05 * float(np.clip((C - 0.03) / 0.03, 0, 1))       # dark blue should read as blue, not black
     return np.array([L, C * np.cos(h), C * np.sin(h)])
 
 
@@ -75,8 +70,9 @@ def ramp(lab, soft=1.0):
         away = (target - h + np.pi) % (2 * np.pi) - np.pi
         return h + np.clip(away, -amount, amount)
     purple, yellow = -1.25, 1.75
-    out = [from_lch(max(L - 2.0 * down, 0.12), C * 1.02 + 0.010, lean(purple, 0.30)),
-           from_lch(max(L - down, 0.16), C * 1.06 + 0.006, lean(purple, 0.16)),
+    lean_by = 0.4 if -2.2 < h < -1.25 else 1.0             # blue must not turn into purple
+    out = [from_lch(max(L - 2.0 * down, 0.12), C * 1.02 + 0.010, lean(purple, 0.30 * lean_by)),
+           from_lch(max(L - down, 0.16), C * 1.06 + 0.006, lean(purple, 0.16 * lean_by)),
            from_lch(L, C, h),
            from_lch(min(L + up, 0.98), C * 0.98, lean(yellow, 0.08)),
            from_lch(min(L + 2.1 * up, 0.99), C * 0.86, lean(yellow, 0.14))]

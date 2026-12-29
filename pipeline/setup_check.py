@@ -42,19 +42,21 @@ def try_it():
     sys.path[:0] = [str(HERE), str(HERE / "tests")]
     try:
         import numpy as np
-        from avatar import make, photo
+        from avatar import body, make, parts, photo
         from drawn_person import person
         import imageio_ffmpeg
         imageio_ffmpeg.get_ffmpeg_exe()     # makes the knockout videos
         blank = np.full((400, 300, 3), 200, np.uint8)
         photo.cut_out(blank)
+        parts.look(blank)
         photo.find_joints(blank)       # finds nobody, but shows that the model runs
     except ImportError as error:
         sys.exit(f"{error}\n\nWindows is missing a Microsoft file. Install this, then run setup_avatars.bat again:\n"
                  "https://aka.ms/vs/17/release/vc_redist.x64.exe")
     started = time.time()
     with tempfile.TemporaryDirectory() as folder:
-        make.finish(make.cut(person()), folder)
+        looks = body.measure(person())
+        make.finish(looks, folder)
     print(f"It works. One fighter takes about {time.time() - started + 4:.0f} seconds on this computer.")
 
 

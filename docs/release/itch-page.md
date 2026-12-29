@@ -6,18 +6,18 @@
 
 **Kind of project:** Downloadable. **Release status:** In development. **Price:** No payments, or donations.
 
-**Upload:** `builds/Fighter-1.2-windows.zip`, and tick **Windows**.
+**Upload:** `builds/Fighter-1.3-windows.zip`, and tick **Windows**.
 
-**Cover:** `cover.png`. **Screenshots:** `screenshot_1.png` to `screenshot_5.png`, or better, your own: these show an older look of the fighters.
+**Cover:** `cover.png`. **Screenshots:** `screenshot_1.png` to `screenshot_5.png`, or better, your own.
 
 **Genre:** Fighting. **Tags:** 2d, pixel-art, fighting, 1v1, local-multiplayer, online-multiplayer, funny, bangladesh
 
-**AI disclosure:** yes. The code, pictures and sounds were made with the help of AI, and AI on the player's own computer draws the fighters. itch.io asks this, and Steam does too.
+**AI disclosure:** yes. The code, pictures and sounds were made with the help of AI, and small AI models on the player's own computer look at the photo. itch.io asks this, and Steam does too.
 
 ## Description
 
-Take one photo. A few seconds later you are an anime-style pixel fighter, with
-your own face, hair and clothes. Then fight your friend, who is one too.
+Take one photo. A few seconds later you are a pixel fighter, with your own hair, glasses and
+clothes. Then fight your friend, who is one too.
 
 - **You are the fighter.** One photo from your laptop's camera or your phone.
 - **Your photo stays yours.** It never leaves your computer and is not saved.
